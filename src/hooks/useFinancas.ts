@@ -42,7 +42,7 @@ export function useFinancas(mes: Date) {
     const [cat, lan, con, ant] = await Promise.all([
       supabase.from('categorias').select('id, nome, tipo, cor').order('nome'),
       supabase.from('lancamentos')
-        .select('id, tipo, descricao, valor, data, categoria_id, forma_pagamento, conta_id')
+        .select('id, tipo, descricao, valor, data, categoria_id, forma_pagamento, conta_id, importado_id')
         .gte('data', ini).lte('data', fim)
         .order('data', { ascending: false }).order('created_at', { ascending: false }),
       // contas do mês + contas antigas ainda não pagas (atrasadas)
@@ -133,7 +133,44 @@ export function useFinancas(mes: Date) {
     return m
   }
 
+  /** Exclui vários lançamentos de uma vez. */
+  async function excluirLancamentos(ids: string[]) {
+    for (let i = 0; i < ids.length; i += 200) {
+      const { error } = await supabase.from('lancamentos').delete().in('id', ids.slice(i, i + 200))
+      if (error) { setErro(traduzirErro(error.message)); await carregar(); return false }
+    }
+    await carregar()
+    return true
+  }
+
+  /** Cria as parcelas futuras que faltam e dá a cada parcela existente a chave de parcela (para casar com as próximas faturas). */
+  async function programarParcelas(itens: { atualizarId?: string; chaveAtual?: string; novas: { tipo: Tipo; descricao: string; valor: number; data: string; categoria_id: string | null; forma_pagamento: FormaPagamento; importado_id: string }[] }[]) {
+    const { data: u } = await supabase.auth.getUser()
+    if (!u.user) return { criadas: 0, erro: 'Sua sessão expirou. Entre de novo.' }
+    for (const it of itens) {
+      if (it.atualizarId && it.chaveAtual) {
+        // se a chave já existir em outro lançamento, só mantém a antiga
+        await supabase.from('lancamentos').update({ importado_id: it.chaveAtual }).eq('id', it.atualizarId)
+      }
+    }
+    const novas = itens.flatMap((i) => i.novas).map((n) => ({ ...n, user_id: u.user!.id }))
+    let criadas = 0
+    for (let i = 0; i < novas.length; i += 400) {
+      const { data, error } = await supabase.from('lancamentos')
+        .upsert(novas.slice(i, i + 400), { onConflict: 'user_id,importado_id', ignoreDuplicates: true }).select('id')
+      if (error) { await carregar(); return { criadas, erro: traduzirErro(error.message) } }
+      criadas += data?.length ?? 0
+    }
+    await carregar()
+    return { criadas }
+  }
+
   return {
+    excluirLancamentos, programarParcelas,
+    atualizarLancamento: (id: string, m: Partial<Pick<Lancamento, 'descricao' | 'categoria_id' | 'valor' | 'data'>>) =>
+      executar(supabase.from('lancamentos').update(m).eq('id', id)),
+    categorizarLancamentos: (ids: string[], categoria_id: string | null) =>
+      executar(supabase.from('lancamentos').update({ categoria_id }).in('id', ids)),
     saldoAnterior, importarLancamentos, chavesJaImportadas, historicoCategorias, dadosConferencia, contasTodas: contas,
     adicionarCategoria,
     atualizarCategoria: (id: string, mudancas: Partial<Pick<Categoria, 'nome' | 'cor'>>) =>

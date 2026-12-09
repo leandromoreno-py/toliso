@@ -270,3 +270,25 @@ a { color: var(--link); }
 .programados-topo::before { content: '▸'; color: var(--suave); margin-right: 4px; transition: transform .15s; }
 .programados-topo[aria-expanded='true']::before { transform: rotate(90deg); }
 .programados-topo .forte:first-child { flex: 1; }
+
+/* ---------- Edição e seleção de lançamentos ---------- */
+.barra-selecao { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: center; gap: 10px; padding: 10px 12px; border-radius: 12px; background: var(--trilho); }
+.barra-selecao .acoes { flex-wrap: wrap; }
+.caixa-item { width: 22px; height: 22px; flex: 0 0 38px; accent-color: var(--botao); }
+.item.marcado { background: color-mix(in srgb, var(--destaque) 8%, transparent); }
+.icone-botao.discreto.neutro:hover { color: var(--destaque); }
+.edicao { display: flex; flex-direction: column; gap: 12px; padding: 14px; margin: 6px 0; border: 1px solid var(--destaque); border-radius: 12px; }
+.edicao .acoes { justify-content: flex-end; }
+.campo-largo { flex: 3 1 220px !important; }
+.botao-perigo { background: #C2410C; color: #FFFFFF; }
+[data-theme='escuro'] .botao-perigo { background: #EA580C; color: #0E1013; }
+.botao-perigo-leve { min-height: 38px; font-size: 14px; background: var(--atrasado-f); color: var(--atrasado-t); }
+.botao-link.perigo { color: var(--atrasado-t); }
+.janela-pequena { width: min(440px, 100%); }
+.confirmar-texto { display: flex; flex-direction: column; gap: 8px; font-size: 15px; line-height: 1.45; }
+.confirmar-texto p { margin: 0; }
+.janela-rodape .acoes { justify-content: flex-end; }
+@media (max-width: 640px) { .janela-pequena { height: auto; max-height: 100dvh; align-self: end; border-radius: 18px 18px 0 0; } }
+.programar-parcelas { display: flex; flex-direction: column; gap: 8px; padding: 12px 14px; border-radius: 12px; background: var(--trilho); }
+.lista-plano { margin: 0; padding: 0; list-style: none; display: flex; flex-direction: column; gap: 8px; max-height: 40vh; overflow-y: auto; }
+.lista-plano li { display: flex; flex-direction: column; gap: 2px; padding-bottom: 8px; border-bottom: 1px solid var(--trilho); }

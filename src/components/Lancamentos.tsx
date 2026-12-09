@@ -1,8 +1,7 @@
 import { useEffect, useMemo, useState, type FormEvent } from 'react'
-import { brl, diaMes, hojeIso, lerValor } from '../lib/format'
-import { FORMAS, type Categoria, type FormaPagamento, type Lancamento, type Tipo } from '../lib/types'
+import { hojeIso, lerValor } from '../lib/format'
+import { FORMAS, type Categoria, type FormaPagamento, type Tipo } from '../lib/types'
 import type { CriarCategoria, NovoLancamento as Novo } from '../hooks/useFinancas'
-import { IconeLixo } from './Icones'
 import { SeletorCategoria } from './Categorias'
 
 interface NovoProps {
@@ -65,44 +64,5 @@ export function NovoLancamento({ categorias, adicionar, criarCategoria }: NovoPr
       {erro && <p className="aviso aviso-erro" role="alert">{erro}</p>}
       <button className="botao botao-primario" disabled={salvando}>{salvando ? 'Salvando…' : 'Adicionar lançamento'}</button>
     </form>
-  )
-}
-
-export function ListaLancamentos({ itens, categorias, excluir, importar }: { itens: Lancamento[]; categorias: Categoria[]; excluir: (id: string) => void; importar: () => void }) {
-  const hoje = hojeIso()
-  const [todos, setTodos] = useState(false)
-  const cat = (id: string | null) => categorias.find((c) => c.id === id)
-  const visiveis = todos ? itens : itens.slice(0, 6)
-
-  return (
-    <div className="cartao lista">
-      <div className="cartao-topo">
-        <h2 className="subtitulo">{todos ? 'Lançamentos do mês' : 'Últimos lançamentos'}</h2>
-        <div className="acoes">
-          {itens.length > 6 && <button className="botao-link" onClick={() => setTodos(!todos)}>{todos ? 'Ver menos' : `Ver todos (${itens.length})`}</button>}
-          <button className="botao botao-secundario" onClick={importar}>Importar extrato</button>
-        </div>
-      </div>
-      {itens.length === 0 && <p className="vazio">Nenhum lançamento neste mês ainda.</p>}
-      <ul className="itens">
-        {visiveis.map((l) => {
-          const r = l.tipo === 'receita'
-          return (
-            <li key={l.id} className="item">
-              <span aria-hidden="true" className={r ? 'chip chip-receita' : 'chip chip-despesa'}>{r ? '+' : '−'}</span>
-              <div className="item-texto">
-                <span className="item-nome">{l.descricao}</span>
-                <span className="nota com-bolinha"><span className="bolinha" aria-hidden="true" style={{ background: cat(l.categoria_id)?.cor ?? 'var(--suave)' }} />{cat(l.categoria_id)?.nome ?? 'Sem categoria'} · {diaMes(l.data)}{l.data > hoje && <span className="etiqueta etiqueta-pendente mini">programado</span>}</span>
-              </div>
-              <span className={r ? 'item-valor cor-receita' : 'item-valor'}>{r ? '+ ' : '− '}{brl(l.valor)}</span>
-              <button className="icone-botao pequeno discreto" aria-label={`Excluir ${l.descricao}`}
-                onClick={() => { if (confirm(`Excluir “${l.descricao}”?`)) excluir(l.id) }}>
-                <IconeLixo />
-              </button>
-            </li>
-          )
-        })}
-      </ul>
-    </div>
   )
 }

@@ -4,6 +4,7 @@ import { RECORRENCIAS, type Categoria, type ContaPlanejada, type Lancamento, typ
 import type { CriarCategoria, NovaConta } from '../hooks/useFinancas'
 import { IconeLixo } from './Icones'
 import { SeletorCategoria } from './Categorias'
+import type { ReactNode } from 'react'
 
 export function situacao(c: ContaPlanejada, hoje = hojeIso()): SituacaoConta {
   if (c.pago_em) return 'pago'
@@ -27,9 +28,11 @@ interface Props {
   /** lançamentos com data futura (parcelas do cartão, compras programadas) */
   programados: Lancamento[]
   excluirLancamento: (id: string) => void
+  /** botão "programar parcelas restantes" */
+  extra?: ReactNode
 }
 
-export function Planejamento({ contas, categorias, compacto, pagar, desfazer, excluir, adicionar, criarCategoria, programados, excluirLancamento }: Props) {
+export function Planejamento({ contas, categorias, compacto, pagar, desfazer, excluir, adicionar, criarCategoria, programados, excluirLancamento, extra }: Props) {
   const [verProgramados, setVerProgramados] = useState(true)
   const totalProg = programados.reduce((a, l) => a + (l.tipo === 'receita' ? l.valor : -l.valor), 0)
   const nomeCat = (id: string | null) => categorias.find((c) => c.id === id)
@@ -53,6 +56,8 @@ export function Planejamento({ contas, categorias, compacto, pagar, desfazer, ex
         </button>
       </div>
       <p className="nota">“Marcar pago/recebido” vira lançamento. Contas mensais e parceladas já agendam a próxima. Tudo aqui entra na previsão de saldo.</p>
+
+      {extra}
 
       {abrirForm && <FormConta categorias={categorias} criarCategoria={criarCategoria} adicionar={async (n) => { const ok = await adicionar(n); if (ok) setAbrirForm(false); return ok }} />}
 

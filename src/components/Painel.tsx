@@ -6,7 +6,9 @@ import { usePreferencias } from '../hooks/usePreferencias'
 import { Cabecalho } from './Cabecalho'
 import { Resumo } from './Resumo'
 import { GraficoDiario, PorCategoria, type Dia } from './Graficos'
-import { ListaLancamentos, NovoLancamento } from './Lancamentos'
+import { NovoLancamento } from './Lancamentos'
+import { ListaLancamentos } from './ListaLancamentos'
+import { ProgramarParcelas } from './ProgramarParcelas'
 import { Planejamento } from './Planejamento'
 import { IconeCalendario, IconeInicio, IconeMais } from './Icones'
 import { GerenciarCategorias } from './Categorias'
@@ -154,7 +156,7 @@ export function Painel() {
           {mostrar('lancar') && (
             <section id="lancar" className="linha">
               <NovoLancamento categorias={f.categorias} adicionar={f.adicionarLancamento} criarCategoria={f.adicionarCategoria} />
-              <ListaLancamentos itens={f.lancamentos} categorias={f.categorias} excluir={f.excluirLancamento} importar={() => setImportando(true)} />
+              <ListaLancamentos itens={f.lancamentos} categorias={f.categorias} mes={mes} f={f} importar={() => setImportando(true)} />
             </section>
           )}
 
@@ -162,7 +164,8 @@ export function Painel() {
             <Planejamento contas={f.contas} categorias={f.categorias} compacto={celular}
               pagar={f.pagarConta} desfazer={f.desfazerPagamento} excluir={f.excluirConta} adicionar={f.adicionarConta} criarCategoria={f.adicionarCategoria}
               programados={f.lancamentos.filter((l) => l.data > hojeIso()).sort((a, b) => a.data.localeCompare(b.data))}
-              excluirLancamento={f.excluirLancamento} />
+              excluirLancamento={f.excluirLancamento}
+              extra={<ProgramarParcelas lancamentos={f.lancamentos} f={f} />} />
           )}
         </main>
 

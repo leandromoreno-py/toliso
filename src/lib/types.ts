@@ -18,6 +18,7 @@ export interface Lancamento {
   categoria_id: string | null
   forma_pagamento: FormaPagamento | null
   conta_id: string | null
+  importado_id?: string | null
 }
 
 export interface ContaPlanejada {
