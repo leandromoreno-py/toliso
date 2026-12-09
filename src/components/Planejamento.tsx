@@ -1,0 +1,145 @@
+import { useState, type FormEvent } from 'react'
+import { brl, diaMes, hojeIso, lerValor } from '../lib/format'
+import { RECORRENCIAS, type Categoria, type ContaPlanejada, type Recorrencia, type SituacaoConta } from '../lib/types'
+import type { NovaConta } from '../hooks/useFinancas'
+import { IconeLixo } from './Icones'
+
+export function situacao(c: ContaPlanejada, hoje = hojeIso()): SituacaoConta {
+  if (c.pago_em) return 'pago'
+  return c.vencimento < hoje ? 'atrasado' : 'pendente'
+}
+const ROTULO: Record<SituacaoConta, string> = { pago: 'Pago', pendente: 'Pendente', atrasado: 'Atrasado' }
+
+const recorrenciaTexto = (c: ContaPlanejada) =>
+  c.recorrencia === 'parcelada' ? `Parcela ${c.parcela_atual}/${c.parcelas_total}` : RECORRENCIAS.find((r) => r.valor === c.recorrencia)?.nome
+
+interface Props {
+  contas: ContaPlanejada[]
+  categorias: Categoria[]
+  compacto: boolean
+  pagar: (id: string) => void
+  desfazer: (id: string) => void
+  excluir: (id: string) => void
+  adicionar: (n: NovaConta) => Promise<boolean>
+}
+
+export function Planejamento({ contas, categorias, compacto, pagar, desfazer, excluir, adicionar }: Props) {
+  const [abrirForm, setAbrirForm] = useState(false)
+
+  const Acao = ({ c }: { c: ContaPlanejada }) => c.pago_em
+    ? <button className="botao botao-secundario" onClick={() => desfazer(c.id)}>Desfazer</button>
+    : <button className="botao botao-secundario" onClick={() => pagar(c.id)}>Marcar pago</button>
+
+  const Excluir = ({ c }: { c: ContaPlanejada }) => (
+    <button className="icone-botao pequeno discreto" aria-label={`Excluir ${c.nome}`}
+      onClick={() => { if (confirm(`Excluir a conta “${c.nome}”?`)) excluir(c.id) }}><IconeLixo /></button>
+  )
+
+  return (
+    <section id="planejamento" className="cartao planejamento">
+      <div className="cartao-topo">
+        <h2 className="subtitulo">Planejamento de pagamentos</h2>
+        <button className="botao botao-primario pequeno" onClick={() => setAbrirForm(!abrirForm)} aria-expanded={abrirForm}>
+          {abrirForm ? 'Fechar' : '+ Nova conta'}
+        </button>
+      </div>
+      <p className="nota">“Marcar pago” lança a conta como despesa. Contas mensais e parceladas já agendam a próxima.</p>
+
+      {abrirForm && <FormConta categorias={categorias} adicionar={async (n) => { const ok = await adicionar(n); if (ok) setAbrirForm(false); return ok }} />}
+
+      {contas.length === 0 && <p className="vazio">Nenhuma conta planejada para este mês.</p>}
+
+      {contas.length > 0 && !compacto && (
+        <div className="tabela-rolagem">
+          <table className="tabela">
+            <thead>
+              <tr><th>Conta</th><th>Vencimento</th><th>Recorrência</th><th className="dir">Valor</th><th>Situação</th><th className="dir">Ação</th></tr>
+            </thead>
+            <tbody>
+              {contas.map((c) => {
+                const s = situacao(c)
+                return (
+                  <tr key={c.id}>
+                    <td className="forte">{c.nome}</td>
+                    <td>{diaMes(c.vencimento)}</td>
+                    <td className="suave">{recorrenciaTexto(c)}</td>
+                    <td className="dir forte">{brl(c.valor)}</td>
+                    <td><span className={`etiqueta etiqueta-${s}`}>{ROTULO[s]}</span></td>
+                    <td className="dir"><div className="acoes"><Acao c={c} /><Excluir c={c} /></div></td>
+                  </tr>
+                )
+              })}
+            </tbody>
+          </table>
+        </div>
+      )}
+
+      {contas.length > 0 && compacto && (
+        <div className="cartoes-conta">
+          {contas.map((c) => {
+            const s = situacao(c)
+            return (
+              <div key={c.id} className="cartao-conta">
+                <div className="linha-entre"><span className="forte">{c.nome}</span><span className="forte">{brl(c.valor)}</span></div>
+                <div className="linha-entre">
+                  <span className="nota">Vence {diaMes(c.vencimento)} · {recorrenciaTexto(c)}</span>
+                  <span className={`etiqueta etiqueta-${s}`}>{ROTULO[s]}</span>
+                </div>
+                <div className="acoes"><Acao c={c} /><Excluir c={c} /></div>
+              </div>
+            )
+          })}
+        </div>
+      )}
+    </section>
+  )
+}
+
+function FormConta({ categorias, adicionar }: { categorias: Categoria[]; adicionar: (n: NovaConta) => Promise<boolean> }) {
+  const desp = categorias.filter((c) => c.tipo === 'despesa')
+  const [nome, setNome] = useState('')
+  const [valor, setValor] = useState('')
+  const [vencimento, setVencimento] = useState(hojeIso)
+  const [recorrencia, setRecorrencia] = useState<Recorrencia>('mensal')
+  const [parcelas, setParcelas] = useState('2')
+  const [categoria, setCategoria] = useState(desp.find((c) => c.nome === 'Contas')?.id ?? desp[0]?.id ?? '')
+  const [erro, setErro] = useState<string | null>(null)
+
+  async function enviar(e: FormEvent) {
+    e.preventDefault()
+    const v = lerValor(valor)
+    const p = Number(parcelas)
+    if (!nome.trim()) return setErro('Informe o nome da conta.')
+    if (!(v > 0)) return setErro('Informe um valor válido.')
+    if (recorrencia === 'parcelada' && !(p >= 2)) return setErro('Parcelas: mínimo 2.')
+    setErro(null)
+    await adicionar({ nome: nome.trim(), valor: v, vencimento, recorrencia, parcelas_total: recorrencia === 'parcelada' ? p : null, categoria_id: categoria || null })
+  }
+
+  return (
+    <form className="form-conta" onSubmit={enviar}>
+      <div className="linha-campos">
+        <label className="campo">Conta<input value={nome} onChange={(e) => setNome(e.target.value)} placeholder="Ex.: Aluguel" maxLength={80} /></label>
+        <label className="campo">Valor (R$)<input value={valor} onChange={(e) => setValor(e.target.value)} inputMode="decimal" placeholder="0,00" /></label>
+        <label className="campo">Vencimento<input type="date" value={vencimento} onChange={(e) => setVencimento(e.target.value)} required /></label>
+      </div>
+      <div className="linha-campos">
+        <label className="campo">Recorrência
+          <select value={recorrencia} onChange={(e) => setRecorrencia(e.target.value as Recorrencia)}>
+            {RECORRENCIAS.map((r) => <option key={r.valor} value={r.valor}>{r.nome}</option>)}
+          </select>
+        </label>
+        {recorrencia === 'parcelada' && (
+          <label className="campo">Nº de parcelas<input type="number" min={2} max={120} value={parcelas} onChange={(e) => setParcelas(e.target.value)} /></label>
+        )}
+        <label className="campo">Categoria
+          <select value={categoria} onChange={(e) => setCategoria(e.target.value)}>
+            {desp.map((c) => <option key={c.id} value={c.id}>{c.nome}</option>)}
+          </select>
+        </label>
+      </div>
+      {erro && <p className="aviso aviso-erro" role="alert">{erro}</p>}
+      <button className="botao botao-primario">Salvar conta</button>
+    </form>
+  )
+}

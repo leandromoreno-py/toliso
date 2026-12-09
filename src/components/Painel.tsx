@@ -1,0 +1,123 @@
+import { useMemo, useState } from 'react'
+import { supabase } from '../lib/supabase'
+import { deIso, fimMes, hojeIso, inicioMes, iso } from '../lib/format'
+import { useFinancas } from '../hooks/useFinancas'
+import { usePreferencias } from '../hooks/usePreferencias'
+import { Cabecalho } from './Cabecalho'
+import { Resumo } from './Resumo'
+import { GraficoDiario, PorCategoria, type Dia } from './Graficos'
+import { ListaLancamentos, NovoLancamento } from './Lancamentos'
+import { Planejamento } from './Planejamento'
+import { IconeCalendario, IconeInicio, IconeMais } from './Icones'
+
+type Aba = 'inicio' | 'lancar' | 'contas'
+
+export function Painel() {
+  const prefs = usePreferencias()
+  const [mes, setMes] = useState(() => inicioMes(new Date()))
+  const [aba, setAba] = useState<Aba>('inicio')
+  const f = useFinancas(mes)
+  const celular = prefs.layout === 'celular'
+
+  const calc = useMemo(() => {
+    const hoje = hojeIso()
+    const ultimoDia = fimMes(mes).getDate()
+    const mesAtual = iso(inicioMes(new Date())) === iso(mes)
+    const mesFuturo = mes > new Date()
+    const diaHoje = new Date().getDate()
+
+    const despesas = f.lancamentos.filter((l) => l.tipo === 'despesa')
+    const receitas = f.lancamentos.filter((l) => l.tipo === 'receita')
+    const totDesp = despesas.reduce((a, l) => a + l.valor, 0)
+    const totRec = receitas.reduce((a, l) => a + l.valor, 0)
+
+    const porDia = Array.from({ length: ultimoDia }, () => 0)
+    despesas.forEach((l) => { porDia[deIso(l.data).getDate() - 1] += l.valor })
+    const dias: Dia[] = porDia.map((valor, i) => ({
+      dia: i + 1, valor,
+      hoje: mesAtual && i + 1 === diaHoje,
+      futuro: mesFuturo || (mesAtual && i + 1 > diaHoje),
+    }))
+    const diasCorridos = mesFuturo ? 0 : mesAtual ? diaHoje : ultimoDia
+    const media = diasCorridos ? totDesp / diasCorridos : 0
+
+    const porCat = new Map<string, number>()
+    despesas.forEach((l) => porCat.set(l.categoria_id ?? '', (porCat.get(l.categoria_id ?? '') ?? 0) + l.valor))
+    const cats = [...porCat.entries()]
+      .map(([id, valor]) => {
+        const c = f.categorias.find((x) => x.id === id)
+        return { nome: c?.nome ?? 'Sem categoria', cor: c?.cor ?? 'var(--suave)', valor }
+      })
+      .sort((a, b) => b.valor - a.valor)
+
+    const limite = new Date(); limite.setDate(limite.getDate() + 7)
+    const pendentes = f.contas.filter((c) => !c.pago_em)
+    const em7 = pendentes.filter((c) => c.vencimento <= iso(limite))
+
+    return {
+      totDesp, totRec, qtdRec: receitas.length, media, dias, cats,
+      aPagar7: em7.reduce((a, c) => a + c.valor, 0), qtdPend: pendentes.length,
+      atrasadas: pendentes.filter((c) => c.vencimento < hoje).length,
+    }
+  }, [f.lancamentos, f.categorias, f.contas, mes])
+
+  const mostrar = (a: Aba) => !celular || aba === a
+
+  return (
+    <div className={celular ? 'app app-celular' : 'app'}>
+      <div className="moldura">
+        <Cabecalho mes={mes} setMes={setMes} tema={prefs.tema} alternarTema={prefs.alternarTema}
+          layout={prefs.layout} escolherLayout={prefs.escolherLayout} sair={() => supabase.auth.signOut()} />
+
+        <main className="conteudo" aria-busy={f.carregando}>
+          {f.erro && (
+            <div className="aviso aviso-erro faixa" role="alert">
+              <span>Erro: {f.erro}</span>
+              <button className="botao-link" onClick={f.limparErro}>Fechar</button>
+            </div>
+          )}
+          {calc.atrasadas > 0 && mostrar('inicio') && (
+            <div className="aviso aviso-alerta faixa" role="status">
+              Você tem {calc.atrasadas} {calc.atrasadas === 1 ? 'conta atrasada' : 'contas atrasadas'}.
+              <button className="botao-link" onClick={() => { setAba('contas'); document.getElementById('planejamento')?.scrollIntoView({ behavior: 'smooth' }) }}>Ver contas</button>
+            </div>
+          )}
+
+          {mostrar('inicio') && (
+            <>
+              <Resumo receitas={calc.totRec} despesas={calc.totDesp} qtdReceitas={calc.qtdRec}
+                mediaDiaria={calc.media} aPagar7={calc.aPagar7} qtdPendentes={calc.qtdPend} />
+              <section id="graficos" className="linha">
+                <GraficoDiario dias={calc.dias} media={calc.media} compacto={celular} />
+                <PorCategoria itens={calc.cats} />
+              </section>
+            </>
+          )}
+
+          {mostrar('lancar') && (
+            <section id="lancar" className="linha">
+              <NovoLancamento categorias={f.categorias} adicionar={f.adicionarLancamento} />
+              <ListaLancamentos itens={f.lancamentos} categorias={f.categorias} excluir={f.excluirLancamento} />
+            </section>
+          )}
+
+          {mostrar('contas') && (
+            <Planejamento contas={f.contas} categorias={f.categorias} compacto={celular}
+              pagar={f.pagarConta} desfazer={f.desfazerPagamento} excluir={f.excluirConta} adicionar={f.adicionarConta} />
+          )}
+        </main>
+
+        {celular && (
+          <nav aria-label="Seções" className="abas">
+            {([['inicio', 'Início', IconeInicio], ['lancar', 'Lançar', IconeMais], ['contas', 'Contas', IconeCalendario]] as const).map(([id, nome, Icone]) => (
+              <button key={id} aria-current={aba === id ? 'page' : undefined} onClick={() => setAba(id)}>
+                <Icone width={22} height={22} />
+                <span>{nome}</span>
+              </button>
+            ))}
+          </nav>
+        )}
+      </div>
+    </div>
+  )
+}
