@@ -44,6 +44,7 @@ export function NovoLancamento({ categorias, adicionar, criarCategoria }: NovoPr
         <button type="button" aria-pressed={tipo === 'despesa'} onClick={() => setTipo('despesa')}>Compra</button>
         <button type="button" aria-pressed={tipo === 'receita'} onClick={() => setTipo('receita')}>Recebimento</button>
       </div>
+      {data > hojeIso() && <p className="nota">Data no futuro: fica como <b>programado</b> e já entra na previsão de saldo.</p>}
       <label className="campo">Descrição
         <input value={descricao} onChange={(e) => setDescricao(e.target.value)} placeholder={tipo === 'despesa' ? 'Ex.: Supermercado' : 'Ex.: Salário'} maxLength={120} />
       </label>
@@ -67,7 +68,8 @@ export function NovoLancamento({ categorias, adicionar, criarCategoria }: NovoPr
   )
 }
 
-export function ListaLancamentos({ itens, categorias, excluir }: { itens: Lancamento[]; categorias: Categoria[]; excluir: (id: string) => void }) {
+export function ListaLancamentos({ itens, categorias, excluir, importar }: { itens: Lancamento[]; categorias: Categoria[]; excluir: (id: string) => void; importar: () => void }) {
+  const hoje = hojeIso()
   const [todos, setTodos] = useState(false)
   const cat = (id: string | null) => categorias.find((c) => c.id === id)
   const visiveis = todos ? itens : itens.slice(0, 6)
@@ -76,7 +78,10 @@ export function ListaLancamentos({ itens, categorias, excluir }: { itens: Lancam
     <div className="cartao lista">
       <div className="cartao-topo">
         <h2 className="subtitulo">{todos ? 'Lançamentos do mês' : 'Últimos lançamentos'}</h2>
-        {itens.length > 6 && <button className="botao-link" onClick={() => setTodos(!todos)}>{todos ? 'Ver menos' : `Ver todos (${itens.length})`}</button>}
+        <div className="acoes">
+          {itens.length > 6 && <button className="botao-link" onClick={() => setTodos(!todos)}>{todos ? 'Ver menos' : `Ver todos (${itens.length})`}</button>}
+          <button className="botao botao-secundario" onClick={importar}>Importar extrato</button>
+        </div>
       </div>
       {itens.length === 0 && <p className="vazio">Nenhum lançamento neste mês ainda.</p>}
       <ul className="itens">
@@ -87,7 +92,7 @@ export function ListaLancamentos({ itens, categorias, excluir }: { itens: Lancam
               <span aria-hidden="true" className={r ? 'chip chip-receita' : 'chip chip-despesa'}>{r ? '+' : '−'}</span>
               <div className="item-texto">
                 <span className="item-nome">{l.descricao}</span>
-                <span className="nota com-bolinha"><span className="bolinha" aria-hidden="true" style={{ background: cat(l.categoria_id)?.cor ?? 'var(--suave)' }} />{cat(l.categoria_id)?.nome ?? 'Sem categoria'} · {diaMes(l.data)}</span>
+                <span className="nota com-bolinha"><span className="bolinha" aria-hidden="true" style={{ background: cat(l.categoria_id)?.cor ?? 'var(--suave)' }} />{cat(l.categoria_id)?.nome ?? 'Sem categoria'} · {diaMes(l.data)}{l.data > hoje && <span className="etiqueta etiqueta-pendente mini">programado</span>}</span>
               </div>
               <span className={r ? 'item-valor cor-receita' : 'item-valor'}>{r ? '+ ' : '− '}{brl(l.valor)}</span>
               <button className="icone-botao pequeno discreto" aria-label={`Excluir ${l.descricao}`}

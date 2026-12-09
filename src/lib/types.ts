@@ -22,6 +22,7 @@ export interface Lancamento {
 
 export interface ContaPlanejada {
   id: string
+  tipo: Tipo
   nome: string
   valor: number
   vencimento: string

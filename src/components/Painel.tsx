@@ -10,6 +10,8 @@ import { ListaLancamentos, NovoLancamento } from './Lancamentos'
 import { Planejamento } from './Planejamento'
 import { IconeCalendario, IconeInicio, IconeMais } from './Icones'
 import { GerenciarCategorias } from './Categorias'
+import { ImportarExtrato } from './ImportarExtrato'
+import { Previsao, type DadosPrevisao, type PontoSaldo } from './Previsao'
 
 type Aba = 'inicio' | 'lancar' | 'contas'
 
@@ -17,6 +19,7 @@ export function Painel() {
   const prefs = usePreferencias()
   const [mes, setMes] = useState(() => inicioMes(new Date()))
   const [aba, setAba] = useState<Aba>('inicio')
+  const [importando, setImportando] = useState(false)
   const f = useFinancas(mes)
   const celular = prefs.layout === 'celular'
 
@@ -52,15 +55,52 @@ export function Painel() {
       .sort((a, b) => b.valor - a.valor)
 
     const limite = new Date(); limite.setDate(limite.getDate() + 7)
-    const pendentes = f.contas.filter((c) => !c.pago_em)
+    const pendentes = f.contas.filter((c) => !c.pago_em && c.tipo === 'despesa')
+    const aReceberLista = f.contas.filter((c) => !c.pago_em && c.tipo === 'receita')
     const em7 = pendentes.filter((c) => c.vencimento <= iso(limite))
 
+    // ----- Previsão de saldo -----
+    // dia até onde já é "realizado": hoje no mês atual, fim do mês no passado, nenhum no futuro
+    const limiteReal = mesFuturo ? 0 : mesAtual ? diaHoje : ultimoDia
+    const deltaLanc = Array.from({ length: ultimoDia + 1 }, () => 0)
+    f.lancamentos.forEach((l) => { deltaLanc[deIso(l.data).getDate()] += l.tipo === 'receita' ? l.valor : -l.valor })
+    const deltaPend = Array.from({ length: ultimoDia + 1 }, () => 0)
+    const iniIso = iso(mes)
+    ;[...pendentes, ...aReceberLista].forEach((c) => {
+      // contas atrasadas (ou de meses anteriores) entram no saldo previsto a partir de hoje
+      const dia = c.vencimento < iniIso ? Math.max(1, limiteReal) : Math.max(deIso(c.vencimento).getDate(), limiteReal || 1)
+      deltaPend[Math.min(dia, ultimoDia)] += c.tipo === 'receita' ? c.valor : -c.valor
+    })
+    const pontos: PontoSaldo[] = []
+    let acumLanc = f.saldoAnterior, acumPend = 0
+    let menor = { valor: Infinity, dia: 1 }
+    for (let dia = 1; dia <= ultimoDia; dia++) {
+      acumLanc += deltaLanc[dia]; acumPend += deltaPend[dia]
+      const real = dia <= limiteReal ? acumLanc : null
+      const previsto = dia >= Math.max(limiteReal, 1) ? acumLanc + acumPend : null
+      if (previsto !== null && previsto < menor.valor) menor = { valor: previsto, dia }
+      pontos.push({ dia, real, previsto })
+    }
+    const somaAte = (d: number) => deltaLanc.slice(0, d + 1).reduce((a, b) => a + b, 0)
+    const aPagar = pendentes.reduce((a, c) => a + c.valor, 0)
+    const aReceber = aReceberLista.reduce((a, c) => a + c.valor, 0)
+    const previsao: DadosPrevisao = {
+      saldoAnterior: f.saldoAnterior,
+      saldoAtual: f.saldoAnterior + somaAte(limiteReal),
+      receitasLancadas: totRec, despesasLancadas: totDesp,
+      aReceber, aPagar, qtdReceber: aReceberLista.length, qtdPagar: pendentes.length,
+      previsto: f.saldoAnterior + totRec - totDesp + aReceber - aPagar,
+      menor: menor.valor === Infinity ? { valor: 0, dia: 1 } : menor,
+      pontos,
+      rotuloAtual: mesAtual ? 'Saldo hoje' : mesFuturo ? 'Saldo no início do mês' : 'Saldo no fim do mês',
+    }
+
     return {
-      totDesp, totRec, qtdRec: receitas.length, media, dias, cats,
+      totDesp, totRec, qtdRec: receitas.length, media, dias, cats, previsao,
       aPagar7: em7.reduce((a, c) => a + c.valor, 0), qtdPend: pendentes.length,
       atrasadas: pendentes.filter((c) => c.vencimento < hoje).length,
     }
-  }, [f.lancamentos, f.categorias, f.contas, mes])
+  }, [f.lancamentos, f.categorias, f.contas, f.saldoAnterior, mes])
 
   const mostrar = (a: Aba) => !celular || aba === a
 
@@ -88,6 +128,7 @@ export function Painel() {
             <>
               <Resumo receitas={calc.totRec} despesas={calc.totDesp} qtdReceitas={calc.qtdRec}
                 mediaDiaria={calc.media} aPagar7={calc.aPagar7} qtdPendentes={calc.qtdPend} />
+              <Previsao d={calc.previsao} compacto={celular} />
               <section id="graficos" className="linha">
                 <GraficoDiario dias={calc.dias} media={calc.media} compacto={celular} />
                 <PorCategoria itens={calc.cats} gerenciar={(fechar) => (
@@ -101,7 +142,7 @@ export function Painel() {
           {mostrar('lancar') && (
             <section id="lancar" className="linha">
               <NovoLancamento categorias={f.categorias} adicionar={f.adicionarLancamento} criarCategoria={f.adicionarCategoria} />
-              <ListaLancamentos itens={f.lancamentos} categorias={f.categorias} excluir={f.excluirLancamento} />
+              <ListaLancamentos itens={f.lancamentos} categorias={f.categorias} excluir={f.excluirLancamento} importar={() => setImportando(true)} />
             </section>
           )}
 
@@ -110,6 +151,8 @@ export function Painel() {
               pagar={f.pagarConta} desfazer={f.desfazerPagamento} excluir={f.excluirConta} adicionar={f.adicionarConta} criarCategoria={f.adicionarCategoria} />
           )}
         </main>
+
+        {importando && <ImportarExtrato categorias={f.categorias} f={f} fechar={() => setImportando(false)} />}
 
         {celular && (
           <nav aria-label="Seções" className="abas">

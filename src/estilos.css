@@ -202,3 +202,51 @@ a { color: var(--link); }
 .nota-ok { color: var(--pago-t); margin-top: 6px; }
 /* erro geral sempre visível, mesmo rolando a página */
 .conteudo > .aviso-erro.faixa { position: sticky; top: 8px; z-index: 5; box-shadow: 0 4px 16px rgb(0 0 0 / .12); }
+
+/* ---------- Previsão de saldo ---------- */
+.previsao-grade { display: flex; flex-wrap: wrap; gap: 24px; align-items: stretch; }
+.previsao-numeros { flex: 1 1 300px; display: flex; flex-direction: column; gap: 14px; }
+.previsao-grafico { flex: 999 1 420px; min-width: 0; }
+.previsao-destaque { display: flex; flex-direction: column; gap: 4px; }
+.conta-previsao { margin: 0; display: flex; flex-direction: column; gap: 6px; font-size: 14px; }
+.conta-previsao > div { display: flex; justify-content: space-between; gap: 12px; }
+.conta-previsao dt { color: var(--suave); }
+.conta-previsao dd { margin: 0; font-weight: 600; white-space: nowrap; }
+.conta-previsao .total { border-top: 1px solid var(--borda); padding-top: 8px; margin-top: 2px; }
+.conta-previsao .total dt { color: var(--tinta); font-weight: 600; }
+.etiqueta.mini { font-size: 11px; padding: 1px 8px; margin-left: 6px; vertical-align: 1px; }
+
+/* ---------- Importar extrato ---------- */
+.sobreposicao { position: fixed; inset: 0; z-index: 50; background: rgb(0 0 0 / .45); display: grid; place-items: center; padding: 24px; }
+.janela { width: min(960px, 100%); max-height: calc(100vh - 48px); background: var(--superficie); color: var(--tinta); border-radius: 18px; border: 1px solid var(--borda); display: flex; flex-direction: column; overflow: hidden; outline: none; }
+.janela-topo, .janela-rodape { padding: 18px 24px; display: flex; flex-direction: column; gap: 10px; }
+.janela-topo { flex-direction: row; justify-content: space-between; align-items: center; border-bottom: 1px solid var(--borda); }
+.janela-rodape { border-top: 1px solid var(--borda); }
+.janela-corpo { padding: 18px 24px; overflow-y: auto; display: flex; flex-direction: column; gap: 14px; }
+.area-arquivo { position: relative; display: flex; flex-direction: column; gap: 6px; align-items: center; text-align: center; padding: 22px; border: 2px dashed var(--campo-borda); border-radius: 14px; cursor: pointer; }
+.area-arquivo:hover { border-color: var(--destaque); }
+.area-arquivo input { position: absolute; inset: 0; opacity: 0; cursor: pointer; }
+.area-arquivo:focus-within { outline: 2px solid var(--destaque); outline-offset: 2px; }
+.ajuda { border: 1px solid var(--borda); border-radius: 12px; padding: 10px 14px; }
+.ajuda summary { cursor: pointer; font-weight: 500; font-size: 14px; }
+.ajuda[open] { display: flex; flex-direction: column; gap: 10px; }
+.ajuda p { margin-top: 8px; line-height: 1.5; }
+.caixa { display: inline-flex; align-items: center; gap: 8px; font-size: 14px; font-weight: 500; cursor: pointer; }
+.caixa input, .linha-extrato > input[type='checkbox'] { width: 20px; height: 20px; accent-color: var(--botao); flex: 0 0 auto; }
+.campo-inline { flex-direction: row; align-items: center; gap: 8px; }
+.campo-inline select { width: auto; }
+.barra-importar { flex-wrap: wrap; }
+.linhas-extrato { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; }
+.linha-extrato { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 12px; padding: 8px 0; border-bottom: 1px solid var(--trilho); }
+.linha-extrato.desmarcada { opacity: .55; }
+.linha-extrato.ja { opacity: .45; }
+.le-texto { flex: 1 1 220px; min-width: 0; display: flex; flex-direction: column; }
+.le-texto .nome-inline { min-height: 34px; padding: 0 8px; margin-left: -8px; }
+.le-texto .nota { padding-left: 0; }
+.le-categoria { min-height: 38px; border: 1px solid var(--campo-borda); border-radius: 8px; padding: 0 8px; background: var(--campo-fundo); color: var(--tinta); flex: 0 1 180px; }
+.app-celular .linha-extrato .le-categoria { flex: 1 1 100%; margin-left: 32px; }
+@media (max-width: 640px) {
+  .sobreposicao { padding: 0; }
+  .janela { max-height: 100dvh; height: 100dvh; border-radius: 0; }
+  .linha-extrato .le-categoria { flex: 1 1 100%; margin-left: 32px; }
+}

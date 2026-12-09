@@ -1,6 +1,6 @@
 import { useState, type FormEvent } from 'react'
 import { brl, diaMes, hojeIso, lerValor } from '../lib/format'
-import { RECORRENCIAS, type Categoria, type ContaPlanejada, type Recorrencia, type SituacaoConta } from '../lib/types'
+import { RECORRENCIAS, type Categoria, type ContaPlanejada, type Recorrencia, type SituacaoConta, type Tipo } from '../lib/types'
 import type { CriarCategoria, NovaConta } from '../hooks/useFinancas'
 import { IconeLixo } from './Icones'
 import { SeletorCategoria } from './Categorias'
@@ -10,6 +10,7 @@ export function situacao(c: ContaPlanejada, hoje = hojeIso()): SituacaoConta {
   return c.vencimento < hoje ? 'atrasado' : 'pendente'
 }
 const ROTULO: Record<SituacaoConta, string> = { pago: 'Pago', pendente: 'Pendente', atrasado: 'Atrasado' }
+const rotulo = (c: ContaPlanejada, s: SituacaoConta) => (c.tipo === 'receita' && s === 'pago' ? 'Recebido' : ROTULO[s])
 
 const recorrenciaTexto = (c: ContaPlanejada) =>
   c.recorrencia === 'parcelada' ? `Parcela ${c.parcela_atual}/${c.parcelas_total}` : RECORRENCIAS.find((r) => r.valor === c.recorrencia)?.nome
@@ -30,7 +31,7 @@ export function Planejamento({ contas, categorias, compacto, pagar, desfazer, ex
 
   const Acao = ({ c }: { c: ContaPlanejada }) => c.pago_em
     ? <button className="botao botao-secundario" onClick={() => desfazer(c.id)}>Desfazer</button>
-    : <button className="botao botao-secundario" onClick={() => pagar(c.id)}>Marcar pago</button>
+    : <button className="botao botao-secundario" onClick={() => pagar(c.id)}>{c.tipo === 'receita' ? 'Marcar recebido' : 'Marcar pago'}</button>
 
   const Excluir = ({ c }: { c: ContaPlanejada }) => (
     <button className="icone-botao pequeno discreto" aria-label={`Excluir ${c.nome}`}
@@ -40,12 +41,12 @@ export function Planejamento({ contas, categorias, compacto, pagar, desfazer, ex
   return (
     <section id="planejamento" className="cartao planejamento">
       <div className="cartao-topo">
-        <h2 className="subtitulo">Planejamento de pagamentos</h2>
+        <h2 className="subtitulo">Planejamento: a pagar e a receber</h2>
         <button className="botao botao-primario pequeno" onClick={() => setAbrirForm(!abrirForm)} aria-expanded={abrirForm}>
           {abrirForm ? 'Fechar' : '+ Nova conta'}
         </button>
       </div>
-      <p className="nota">“Marcar pago” lança a conta como despesa. Contas mensais e parceladas já agendam a próxima.</p>
+      <p className="nota">“Marcar pago/recebido” vira lançamento. Contas mensais e parceladas já agendam a próxima. Tudo aqui entra na previsão de saldo.</p>
 
       {abrirForm && <FormConta categorias={categorias} criarCategoria={criarCategoria} adicionar={async (n) => { const ok = await adicionar(n); if (ok) setAbrirForm(false); return ok }} />}
 
@@ -62,11 +63,11 @@ export function Planejamento({ contas, categorias, compacto, pagar, desfazer, ex
                 const s = situacao(c)
                 return (
                   <tr key={c.id}>
-                    <td className="forte">{c.nome}</td>
+                    <td className="forte">{c.tipo === 'receita' && <span className="etiqueta etiqueta-pago mini">a receber</span>} {c.nome}</td>
                     <td>{diaMes(c.vencimento)}</td>
                     <td className="suave">{recorrenciaTexto(c)}</td>
-                    <td className="dir forte">{brl(c.valor)}</td>
-                    <td><span className={`etiqueta etiqueta-${s}`}>{ROTULO[s]}</span></td>
+                    <td className={c.tipo === 'receita' ? 'dir forte cor-receita' : 'dir forte'}>{c.tipo === 'receita' ? '+ ' : ''}{brl(c.valor)}</td>
+                    <td><span className={`etiqueta etiqueta-${s}`}>{rotulo(c, s)}</span></td>
                     <td className="dir"><div className="acoes"><Acao c={c} /><Excluir c={c} /></div></td>
                   </tr>
                 )
@@ -82,10 +83,10 @@ export function Planejamento({ contas, categorias, compacto, pagar, desfazer, ex
             const s = situacao(c)
             return (
               <div key={c.id} className="cartao-conta">
-                <div className="linha-entre"><span className="forte">{c.nome}</span><span className="forte">{brl(c.valor)}</span></div>
+                <div className="linha-entre"><span className="forte">{c.nome}{c.tipo === 'receita' && <span className="etiqueta etiqueta-pago mini">a receber</span>}</span><span className={c.tipo === 'receita' ? 'forte cor-receita' : 'forte'}>{c.tipo === 'receita' ? '+ ' : ''}{brl(c.valor)}</span></div>
                 <div className="linha-entre">
                   <span className="nota">Vence {diaMes(c.vencimento)} · {recorrenciaTexto(c)}</span>
-                  <span className={`etiqueta etiqueta-${s}`}>{ROTULO[s]}</span>
+                  <span className={`etiqueta etiqueta-${s}`}>{rotulo(c, s)}</span>
                 </div>
                 <div className="acoes"><Acao c={c} /><Excluir c={c} /></div>
               </div>
@@ -98,6 +99,7 @@ export function Planejamento({ contas, categorias, compacto, pagar, desfazer, ex
 }
 
 function FormConta({ categorias, adicionar, criarCategoria }: { categorias: Categoria[]; adicionar: (n: NovaConta) => Promise<boolean>; criarCategoria: Props['criarCategoria'] }) {
+  const [tipo, setTipo] = useState<Tipo>('despesa')
   const desp = categorias.filter((c) => c.tipo === 'despesa')
   const [nome, setNome] = useState('')
   const [valor, setValor] = useState('')
@@ -115,13 +117,17 @@ function FormConta({ categorias, adicionar, criarCategoria }: { categorias: Cate
     if (!(v > 0)) return setErro('Informe um valor válido.')
     if (recorrencia === 'parcelada' && !(p >= 2)) return setErro('Parcelas: mínimo 2.')
     setErro(null)
-    await adicionar({ nome: nome.trim(), valor: v, vencimento, recorrencia, parcelas_total: recorrencia === 'parcelada' ? p : null, categoria_id: categoria || null })
+    await adicionar({ tipo, nome: nome.trim(), valor: v, vencimento, recorrencia, parcelas_total: recorrencia === 'parcelada' ? p : null, categoria_id: categoria || null })
   }
 
   return (
     <form className="form-conta" onSubmit={enviar}>
+      <div role="group" aria-label="Tipo" className="alternador">
+        <button type="button" aria-pressed={tipo === 'despesa'} onClick={() => { setTipo('despesa'); setCategoria(desp.find((c) => c.nome === 'Contas')?.id ?? desp[0]?.id ?? '') }}>A pagar</button>
+        <button type="button" aria-pressed={tipo === 'receita'} onClick={() => { setTipo('receita'); setCategoria(categorias.find((c) => c.tipo === 'receita')?.id ?? '') }}>A receber</button>
+      </div>
       <div className="linha-campos">
-        <label className="campo">Conta<input value={nome} onChange={(e) => setNome(e.target.value)} placeholder="Ex.: Aluguel" maxLength={80} /></label>
+        <label className="campo">Conta<input value={nome} onChange={(e) => setNome(e.target.value)} placeholder={tipo === 'receita' ? 'Ex.: Salário' : 'Ex.: Aluguel'} maxLength={80} /></label>
         <label className="campo">Valor (R$)<input value={valor} onChange={(e) => setValor(e.target.value)} inputMode="decimal" placeholder="0,00" /></label>
         <label className="campo">Vencimento<input type="date" value={vencimento} onChange={(e) => setVencimento(e.target.value)} required /></label>
       </div>
@@ -135,7 +141,7 @@ function FormConta({ categorias, adicionar, criarCategoria }: { categorias: Cate
           <label className="campo">Nº de parcelas<input type="number" min={2} max={120} value={parcelas} onChange={(e) => setParcelas(e.target.value)} /></label>
         )}
       </div>
-      <SeletorCategoria tipo="despesa" categorias={categorias} valor={categoria} onChange={setCategoria} criar={criarCategoria} />
+      <SeletorCategoria tipo={tipo} categorias={categorias} valor={categoria} onChange={setCategoria} criar={criarCategoria} />
       {erro && <p className="aviso aviso-erro" role="alert">{erro}</p>}
       <button className="botao botao-primario">Salvar conta</button>
     </form>
