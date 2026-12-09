@@ -66,12 +66,16 @@ export function useFinancas(mes: Date) {
     return true
   }
 
-  /** Cria a categoria e devolve o id dela (ou null se deu erro). */
-  async function adicionarCategoria(n: { nome: string; tipo: Tipo; cor: string }): Promise<string | null> {
-    const { data, error } = await supabase.from('categorias').insert(n).select('id, nome, tipo, cor').single()
-    if (error) { setErro(traduzirErro(error.message)); return null }
-    setCategorias((cs) => [...cs, data as Categoria].sort((a, b) => a.nome.localeCompare(b.nome, 'pt-BR')))
-    return (data as Categoria).id
+  /** Cria a categoria no banco. Devolve o id criado ou a mensagem de erro. */
+  async function adicionarCategoria(n: { nome: string; tipo: Tipo; cor: string }): Promise<ResultadoCategoria> {
+    const { data: u } = await supabase.auth.getUser()
+    if (!u.user) return { erro: 'Sua sessão expirou. Entre de novo.' }
+    const { data, error } = await supabase.from('categorias')
+      .insert({ ...n, user_id: u.user.id })
+      .select('id, nome, tipo, cor').single()
+    if (error || !data) return { erro: traduzirErro(error?.message ?? 'Não foi possível salvar.') }
+    setCategorias((cs) => [...cs.filter((c) => c.id !== data.id), data as Categoria].sort((a, b) => a.nome.localeCompare(b.nome, 'pt-BR')))
+    return { id: (data as Categoria).id }
   }
 
   return {
@@ -94,9 +98,14 @@ export function useFinancas(mes: Date) {
 }
 
 export type Financas = ReturnType<typeof useFinancas>
+export type ResultadoCategoria = { id: string; erro?: undefined } | { id?: undefined; erro: string }
+export type CriarCategoria = (n: { nome: string; tipo: Tipo; cor: string }) => Promise<ResultadoCategoria>
 
 function traduzirErro(m: string) {
   if (/duplicate key|unique/i.test(m)) return 'Já existe uma categoria com esse nome.'
+  if (/permission denied|42501/i.test(m)) return 'O banco recusou a gravação (permissão). Rode de novo o arquivo supabase/schema.sql no SQL Editor do Supabase.'
+  if (/row-level security/i.test(m)) return 'O banco recusou a gravação (regra de acesso). Rode de novo o arquivo supabase/schema.sql no SQL Editor.'
+  if (/relation .* does not exist|schema cache/i.test(m)) return 'A tabela ainda não existe no banco. Rode o arquivo supabase/schema.sql no SQL Editor do Supabase.'
   if (/check constraint.*nome/i.test(m)) return 'O nome precisa ter entre 1 e 40 caracteres.'
   return m
 }

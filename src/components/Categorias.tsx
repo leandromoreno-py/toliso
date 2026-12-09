@@ -1,6 +1,7 @@
 import { useState } from 'react'
 import type { Categoria, Tipo } from '../lib/types'
 import { IconeLixo } from './Icones'
+import type { CriarCategoria } from '../hooks/useFinancas'
 
 /** Cores sugeridas: todas legíveis com texto branco e bem diferentes entre si. */
 export const PALETA = ['#2F5BEA', '#E0662B', '#0E8A7A', '#7C5CDB', '#D14D8B', '#2F8F4E', '#8A6D1F', '#C23B3B', '#1F87B8', '#6B7280']
@@ -25,7 +26,7 @@ interface PickerProps {
   categorias: Categoria[]
   valor: string
   onChange: (id: string) => void
-  criar: (n: { nome: string; tipo: Tipo; cor: string }) => Promise<string | null>
+  criar: CriarCategoria
   rotulo?: string
 }
 
@@ -36,13 +37,17 @@ export function SeletorCategoria({ tipo, categorias, valor, onChange, criar, rot
   const [nome, setNome] = useState('')
   const [cor, setCor] = useState(() => PALETA[opcoes.length % PALETA.length])
   const [salvando, setSalvando] = useState(false)
+  const [erro, setErro] = useState<string | null>(null)
+  const [ok, setOk] = useState<string | null>(null)
 
   async function salvar() {
     if (!nome.trim()) return
-    setSalvando(true)
-    const id = await criar({ nome: nome.trim(), tipo, cor })
+    setSalvando(true); setErro(null); setOk(null)
+    const r = await criar({ nome: nome.trim(), tipo, cor })
     setSalvando(false)
-    if (id) { onChange(id); setNome(''); setCriando(false); setCor(PALETA[(opcoes.length + 1) % PALETA.length]) }
+    if (r.erro !== undefined || !r.id) { setErro(r.erro ?? "Não foi possível salvar."); return }
+    onChange(r.id); setOk(`Categoria “${nome.trim()}” salva.`)
+    setNome(''); setCriando(false); setCor(PALETA[(opcoes.length + 1) % PALETA.length])
   }
 
   return (
@@ -54,7 +59,7 @@ export function SeletorCategoria({ tipo, categorias, valor, onChange, criar, rot
             <span className="bolinha" style={{ background: c.cor }} aria-hidden="true" />{c.nome}
           </button>
         ))}
-        <button type="button" className="ficha ficha-nova" aria-expanded={criando} onClick={() => setCriando(!criando)}>
+        <button type="button" className="ficha ficha-nova" aria-expanded={criando} onClick={() => { setCriando(!criando); setErro(null); setOk(null) }}>
           {criando ? 'Cancelar' : '+ Nova'}
         </button>
       </div>
@@ -67,6 +72,7 @@ export function SeletorCategoria({ tipo, categorias, valor, onChange, criar, rot
             </label>
           </div>
           <SeletorCor cor={cor} setCor={setCor} />
+          {erro && <p className="aviso aviso-erro" role="alert">{erro}</p>}
           <div className="linha-entre">
             <span className="ficha previa" aria-hidden="true"><span className="bolinha" style={{ background: cor }} />{nome || 'Prévia'}</span>
             <button type="button" className="botao botao-primario pequeno" disabled={!nome.trim() || salvando} onClick={salvar}>
@@ -75,6 +81,7 @@ export function SeletorCategoria({ tipo, categorias, valor, onChange, criar, rot
           </div>
         </div>
       )}
+      {ok && !criando && <p className="nota nota-ok" role="status">{ok}</p>}
     </fieldset>
   )
 }
@@ -83,7 +90,7 @@ interface GerenciarProps {
   categorias: Categoria[]
   atualizar: (id: string, m: { nome?: string; cor?: string }) => Promise<boolean>
   excluir: (id: string) => Promise<boolean>
-  criar: (n: { nome: string; tipo: Tipo; cor: string }) => Promise<string | null>
+  criar: CriarCategoria
   fechar: () => void
 }
 

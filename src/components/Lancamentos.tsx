@@ -1,14 +1,14 @@
 import { useEffect, useMemo, useState, type FormEvent } from 'react'
 import { brl, diaMes, hojeIso, lerValor } from '../lib/format'
 import { FORMAS, type Categoria, type FormaPagamento, type Lancamento, type Tipo } from '../lib/types'
-import type { NovoLancamento as Novo } from '../hooks/useFinancas'
+import type { CriarCategoria, NovoLancamento as Novo } from '../hooks/useFinancas'
 import { IconeLixo } from './Icones'
 import { SeletorCategoria } from './Categorias'
 
 interface NovoProps {
   categorias: Categoria[]
   adicionar: (n: Novo) => Promise<boolean>
-  criarCategoria: (n: { nome: string; tipo: Tipo; cor: string }) => Promise<string | null>
+  criarCategoria: CriarCategoria
 }
 
 export function NovoLancamento({ categorias, adicionar, criarCategoria }: NovoProps) {

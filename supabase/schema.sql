@@ -59,6 +59,10 @@ exception when duplicate_object then null; end $$;
 create index if not exists lancamentos_conta_idx on public.lancamentos (conta_id);
 
 -- ---------- Segurança: cada usuário vê só os próprios dados ----------
+grant usage on schema public to authenticated;
+grant select, insert, update, delete on public.categorias, public.lancamentos, public.contas_planejadas to authenticated;
+revoke all on public.categorias, public.lancamentos, public.contas_planejadas from anon;
+
 alter table public.categorias        enable row level security;
 alter table public.lancamentos       enable row level security;
 alter table public.contas_planejadas enable row level security;
@@ -184,3 +188,6 @@ begin
 end $$;
 revoke execute on function public.desfazer_pagamento(uuid) from public, anon;
 grant execute on function public.desfazer_pagamento(uuid) to authenticated;
+
+-- Pede para a API recarregar a estrutura do banco
+notify pgrst, 'reload schema';

@@ -1,7 +1,7 @@
 import { useState, type FormEvent } from 'react'
 import { brl, diaMes, hojeIso, lerValor } from '../lib/format'
-import { RECORRENCIAS, type Categoria, type ContaPlanejada, type Recorrencia, type SituacaoConta, type Tipo } from '../lib/types'
-import type { NovaConta } from '../hooks/useFinancas'
+import { RECORRENCIAS, type Categoria, type ContaPlanejada, type Recorrencia, type SituacaoConta } from '../lib/types'
+import type { CriarCategoria, NovaConta } from '../hooks/useFinancas'
 import { IconeLixo } from './Icones'
 import { SeletorCategoria } from './Categorias'
 
@@ -22,7 +22,7 @@ interface Props {
   desfazer: (id: string) => void
   excluir: (id: string) => void
   adicionar: (n: NovaConta) => Promise<boolean>
-  criarCategoria: (n: { nome: string; tipo: Tipo; cor: string }) => Promise<string | null>
+  criarCategoria: CriarCategoria
 }
 
 export function Planejamento({ contas, categorias, compacto, pagar, desfazer, excluir, adicionar, criarCategoria }: Props) {
