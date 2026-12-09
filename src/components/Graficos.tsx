@@ -1,4 +1,5 @@
 import { Bar, BarChart, Cell, ReferenceLine, ResponsiveContainer, Tooltip, XAxis, YAxis } from 'recharts'
+import { useState, type ReactNode } from 'react'
 import { brl } from '../lib/format'
 
 export interface Dia { dia: number; valor: number; hoje: boolean; futuro: boolean }
@@ -32,11 +33,23 @@ export function GraficoDiario({ dias, media, compacto }: { dias: Dia[]; media: n
   )
 }
 
-export function PorCategoria({ itens }: { itens: { nome: string; valor: number; cor: string }[] }) {
+export function PorCategoria({ itens, gerenciar }: { itens: { nome: string; valor: number; cor: string }[]; gerenciar: (fechar: () => void) => ReactNode }) {
   const max = Math.max(1, ...itens.map((i) => i.valor))
+  const [editando, setEditando] = useState(false)
+  if (editando) {
+    return (
+      <div className="cartao por-categoria">
+        <h2 className="subtitulo">Categorias</h2>
+        {gerenciar(() => setEditando(false))}
+      </div>
+    )
+  }
   return (
     <div className="cartao por-categoria">
-      <h2 className="subtitulo">Por categoria</h2>
+      <div className="cartao-topo">
+        <h2 className="subtitulo">Por categoria</h2>
+        <button className="botao-link" onClick={() => setEditando(true)}>Editar categorias</button>
+      </div>
       {itens.length === 0 && <p className="vazio">Nenhuma despesa neste mês.</p>}
       {itens.map((i) => (
         <div key={i.nome} className="cat-linha">

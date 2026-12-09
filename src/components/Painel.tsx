@@ -9,6 +9,7 @@ import { GraficoDiario, PorCategoria, type Dia } from './Graficos'
 import { ListaLancamentos, NovoLancamento } from './Lancamentos'
 import { Planejamento } from './Planejamento'
 import { IconeCalendario, IconeInicio, IconeMais } from './Icones'
+import { GerenciarCategorias } from './Categorias'
 
 type Aba = 'inicio' | 'lancar' | 'contas'
 
@@ -89,21 +90,24 @@ export function Painel() {
                 mediaDiaria={calc.media} aPagar7={calc.aPagar7} qtdPendentes={calc.qtdPend} />
               <section id="graficos" className="linha">
                 <GraficoDiario dias={calc.dias} media={calc.media} compacto={celular} />
-                <PorCategoria itens={calc.cats} />
+                <PorCategoria itens={calc.cats} gerenciar={(fechar) => (
+                  <GerenciarCategorias categorias={f.categorias} atualizar={f.atualizarCategoria}
+                    excluir={f.excluirCategoria} criar={f.adicionarCategoria} fechar={fechar} />
+                )} />
               </section>
             </>
           )}
 
           {mostrar('lancar') && (
             <section id="lancar" className="linha">
-              <NovoLancamento categorias={f.categorias} adicionar={f.adicionarLancamento} />
+              <NovoLancamento categorias={f.categorias} adicionar={f.adicionarLancamento} criarCategoria={f.adicionarCategoria} />
               <ListaLancamentos itens={f.lancamentos} categorias={f.categorias} excluir={f.excluirLancamento} />
             </section>
           )}
 
           {mostrar('contas') && (
             <Planejamento contas={f.contas} categorias={f.categorias} compacto={celular}
-              pagar={f.pagarConta} desfazer={f.desfazerPagamento} excluir={f.excluirConta} adicionar={f.adicionarConta} />
+              pagar={f.pagarConta} desfazer={f.desfazerPagamento} excluir={f.excluirConta} adicionar={f.adicionarConta} criarCategoria={f.adicionarCategoria} />
           )}
         </main>
 

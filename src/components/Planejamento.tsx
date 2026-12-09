@@ -1,8 +1,9 @@
 import { useState, type FormEvent } from 'react'
 import { brl, diaMes, hojeIso, lerValor } from '../lib/format'
-import { RECORRENCIAS, type Categoria, type ContaPlanejada, type Recorrencia, type SituacaoConta } from '../lib/types'
+import { RECORRENCIAS, type Categoria, type ContaPlanejada, type Recorrencia, type SituacaoConta, type Tipo } from '../lib/types'
 import type { NovaConta } from '../hooks/useFinancas'
 import { IconeLixo } from './Icones'
+import { SeletorCategoria } from './Categorias'
 
 export function situacao(c: ContaPlanejada, hoje = hojeIso()): SituacaoConta {
   if (c.pago_em) return 'pago'
@@ -21,9 +22,10 @@ interface Props {
   desfazer: (id: string) => void
   excluir: (id: string) => void
   adicionar: (n: NovaConta) => Promise<boolean>
+  criarCategoria: (n: { nome: string; tipo: Tipo; cor: string }) => Promise<string | null>
 }
 
-export function Planejamento({ contas, categorias, compacto, pagar, desfazer, excluir, adicionar }: Props) {
+export function Planejamento({ contas, categorias, compacto, pagar, desfazer, excluir, adicionar, criarCategoria }: Props) {
   const [abrirForm, setAbrirForm] = useState(false)
 
   const Acao = ({ c }: { c: ContaPlanejada }) => c.pago_em
@@ -45,7 +47,7 @@ export function Planejamento({ contas, categorias, compacto, pagar, desfazer, ex
       </div>
       <p className="nota">“Marcar pago” lança a conta como despesa. Contas mensais e parceladas já agendam a próxima.</p>
 
-      {abrirForm && <FormConta categorias={categorias} adicionar={async (n) => { const ok = await adicionar(n); if (ok) setAbrirForm(false); return ok }} />}
+      {abrirForm && <FormConta categorias={categorias} criarCategoria={criarCategoria} adicionar={async (n) => { const ok = await adicionar(n); if (ok) setAbrirForm(false); return ok }} />}
 
       {contas.length === 0 && <p className="vazio">Nenhuma conta planejada para este mês.</p>}
 
@@ -95,7 +97,7 @@ export function Planejamento({ contas, categorias, compacto, pagar, desfazer, ex
   )
 }
 
-function FormConta({ categorias, adicionar }: { categorias: Categoria[]; adicionar: (n: NovaConta) => Promise<boolean> }) {
+function FormConta({ categorias, adicionar, criarCategoria }: { categorias: Categoria[]; adicionar: (n: NovaConta) => Promise<boolean>; criarCategoria: Props['criarCategoria'] }) {
   const desp = categorias.filter((c) => c.tipo === 'despesa')
   const [nome, setNome] = useState('')
   const [valor, setValor] = useState('')
@@ -132,12 +134,8 @@ function FormConta({ categorias, adicionar }: { categorias: Categoria[]; adicion
         {recorrencia === 'parcelada' && (
           <label className="campo">Nº de parcelas<input type="number" min={2} max={120} value={parcelas} onChange={(e) => setParcelas(e.target.value)} /></label>
         )}
-        <label className="campo">Categoria
-          <select value={categoria} onChange={(e) => setCategoria(e.target.value)}>
-            {desp.map((c) => <option key={c.id} value={c.id}>{c.nome}</option>)}
-          </select>
-        </label>
       </div>
+      <SeletorCategoria tipo="despesa" categorias={categorias} valor={categoria} onChange={setCategoria} criar={criarCategoria} />
       {erro && <p className="aviso aviso-erro" role="alert">{erro}</p>}
       <button className="botao botao-primario">Salvar conta</button>
     </form>

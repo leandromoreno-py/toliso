@@ -3,8 +3,15 @@ import { brl, diaMes, hojeIso, lerValor } from '../lib/format'
 import { FORMAS, type Categoria, type FormaPagamento, type Lancamento, type Tipo } from '../lib/types'
 import type { NovoLancamento as Novo } from '../hooks/useFinancas'
 import { IconeLixo } from './Icones'
+import { SeletorCategoria } from './Categorias'
 
-export function NovoLancamento({ categorias, adicionar }: { categorias: Categoria[]; adicionar: (n: Novo) => Promise<boolean> }) {
+interface NovoProps {
+  categorias: Categoria[]
+  adicionar: (n: Novo) => Promise<boolean>
+  criarCategoria: (n: { nome: string; tipo: Tipo; cor: string }) => Promise<string | null>
+}
+
+export function NovoLancamento({ categorias, adicionar, criarCategoria }: NovoProps) {
   const [tipo, setTipo] = useState<Tipo>('despesa')
   const [descricao, setDescricao] = useState('')
   const [valor, setValor] = useState('')
@@ -15,7 +22,8 @@ export function NovoLancamento({ categorias, adicionar }: { categorias: Categori
   const [salvando, setSalvando] = useState(false)
 
   const opcoes = useMemo(() => categorias.filter((c) => c.tipo === tipo), [categorias, tipo])
-  useEffect(() => { setCategoria(opcoes[0]?.id ?? '') }, [opcoes])
+  // ao trocar o tipo (ou se a categoria escolhida sumir), seleciona a primeira da lista
+  useEffect(() => { if (!opcoes.some((c) => c.id === categoria)) setCategoria(opcoes[0]?.id ?? '') }, [opcoes, categoria])
 
   async function enviar(e: FormEvent) {
     e.preventDefault()
@@ -47,19 +55,12 @@ export function NovoLancamento({ categorias, adicionar }: { categorias: Categori
           <input type="date" value={data} onChange={(e) => setData(e.target.value)} required />
         </label>
       </div>
-      <div className="linha-campos">
-        <label className="campo">Categoria
-          <select value={categoria} onChange={(e) => setCategoria(e.target.value)}>
-            {opcoes.length === 0 && <option value="">Sem categoria</option>}
-            {opcoes.map((c) => <option key={c.id} value={c.id}>{c.nome}</option>)}
-          </select>
-        </label>
-        <label className="campo">{tipo === 'despesa' ? 'Pagamento' : 'Recebido via'}
-          <select value={forma} onChange={(e) => setForma(e.target.value as FormaPagamento)}>
-            {FORMAS.map((f) => <option key={f.valor} value={f.valor}>{f.nome}</option>)}
-          </select>
-        </label>
-      </div>
+      <SeletorCategoria tipo={tipo} categorias={categorias} valor={categoria} onChange={setCategoria} criar={criarCategoria} />
+      <label className="campo">{tipo === 'despesa' ? 'Pagamento' : 'Recebido via'}
+        <select value={forma} onChange={(e) => setForma(e.target.value as FormaPagamento)}>
+          {FORMAS.map((f) => <option key={f.valor} value={f.valor}>{f.nome}</option>)}
+        </select>
+      </label>
       {erro && <p className="aviso aviso-erro" role="alert">{erro}</p>}
       <button className="botao botao-primario" disabled={salvando}>{salvando ? 'Salvando…' : 'Adicionar lançamento'}</button>
     </form>
@@ -68,7 +69,7 @@ export function NovoLancamento({ categorias, adicionar }: { categorias: Categori
 
 export function ListaLancamentos({ itens, categorias, excluir }: { itens: Lancamento[]; categorias: Categoria[]; excluir: (id: string) => void }) {
   const [todos, setTodos] = useState(false)
-  const nomeCat = (id: string | null) => categorias.find((c) => c.id === id)?.nome ?? 'Sem categoria'
+  const cat = (id: string | null) => categorias.find((c) => c.id === id)
   const visiveis = todos ? itens : itens.slice(0, 6)
 
   return (
@@ -86,7 +87,7 @@ export function ListaLancamentos({ itens, categorias, excluir }: { itens: Lancam
               <span aria-hidden="true" className={r ? 'chip chip-receita' : 'chip chip-despesa'}>{r ? '+' : '−'}</span>
               <div className="item-texto">
                 <span className="item-nome">{l.descricao}</span>
-                <span className="nota">{nomeCat(l.categoria_id)} · {diaMes(l.data)}</span>
+                <span className="nota com-bolinha"><span className="bolinha" aria-hidden="true" style={{ background: cat(l.categoria_id)?.cor ?? 'var(--suave)' }} />{cat(l.categoria_id)?.nome ?? 'Sem categoria'} · {diaMes(l.data)}</span>
               </div>
               <span className={r ? 'item-valor cor-receita' : 'item-valor'}>{r ? '+ ' : '− '}{brl(l.valor)}</span>
               <button className="icone-botao pequeno discreto" aria-label={`Excluir ${l.descricao}`}

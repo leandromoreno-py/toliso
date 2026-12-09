@@ -61,12 +61,24 @@ export function useFinancas(mes: Date) {
 
   const executar = async (p: PromiseLike<{ error: { message: string } | null }>) => {
     const { error } = await p
-    if (error) { setErro(error.message); return false }
+    if (error) { setErro(traduzirErro(error.message)); return false }
     await carregar()
     return true
   }
 
+  /** Cria a categoria e devolve o id dela (ou null se deu erro). */
+  async function adicionarCategoria(n: { nome: string; tipo: Tipo; cor: string }): Promise<string | null> {
+    const { data, error } = await supabase.from('categorias').insert(n).select('id, nome, tipo, cor').single()
+    if (error) { setErro(traduzirErro(error.message)); return null }
+    setCategorias((cs) => [...cs, data as Categoria].sort((a, b) => a.nome.localeCompare(b.nome, 'pt-BR')))
+    return (data as Categoria).id
+  }
+
   return {
+    adicionarCategoria,
+    atualizarCategoria: (id: string, mudancas: Partial<Pick<Categoria, 'nome' | 'cor'>>) =>
+      executar(supabase.from('categorias').update(mudancas).eq('id', id)),
+    excluirCategoria: (id: string) => executar(supabase.from('categorias').delete().eq('id', id)),
     categorias, lancamentos, contas, carregando, erro, limparErro: () => setErro(null), recarregar: carregar,
     adicionarLancamento: (n: NovoLancamento) => executar(supabase.from('lancamentos').insert(n)),
     excluirLancamento: (id: string) => executar(supabase.from('lancamentos').delete().eq('id', id)),
@@ -82,3 +94,9 @@ export function useFinancas(mes: Date) {
 }
 
 export type Financas = ReturnType<typeof useFinancas>
+
+function traduzirErro(m: string) {
+  if (/duplicate key|unique/i.test(m)) return 'Já existe uma categoria com esse nome.'
+  if (/check constraint.*nome/i.test(m)) return 'O nome precisa ter entre 1 e 40 caracteres.'
+  return m
+}
