@@ -43,7 +43,12 @@ export function Painel() {
       futuro: mesFuturo || (mesAtual && i + 1 > diaHoje),
     }))
     const diasCorridos = mesFuturo ? 0 : mesAtual ? diaHoje : ultimoDia
-    const media = diasCorridos ? totDesp / diasCorridos : 0
+    // "atual" = só lançamentos com data até hoje (os de data futura são programados)
+    const ateHoje = (l: { data: string }) => !mesFuturo && l.data <= hoje
+    const despAtuais = despesas.filter(ateHoje), recAtuais = receitas.filter(ateHoje)
+    const totDespAtual = despAtuais.reduce((a, l) => a + l.valor, 0)
+    const totRecAtual = recAtuais.reduce((a, l) => a + l.valor, 0)
+    const media = diasCorridos ? totDespAtual / diasCorridos : 0
 
     const porCat = new Map<string, number>()
     despesas.forEach((l) => porCat.set(l.categoria_id ?? '', (porCat.get(l.categoria_id ?? '') ?? 0) + l.valor))
@@ -95,8 +100,15 @@ export function Painel() {
       rotuloAtual: mesAtual ? 'Saldo hoje' : mesFuturo ? 'Saldo no início do mês' : 'Saldo no fim do mês',
     }
 
+    const atual = { receitas: totRecAtual, despesas: totDespAtual, qtdReceitas: recAtuais.length, qtdDespesas: despAtuais.length }
+    const previsto = {
+      receitas: totRec + aReceber, despesas: totDesp + aPagar,
+      qtdReceitas: receitas.length + aReceberLista.length, qtdDespesas: despesas.length + pendentes.length,
+      aReceber, aPagar,
+    }
+
     return {
-      totDesp, totRec, qtdRec: receitas.length, media, dias, cats, previsao,
+      atual, previsto, media, dias, cats, previsao,
       aPagar7: em7.reduce((a, c) => a + c.valor, 0), qtdPend: pendentes.length,
       atrasadas: pendentes.filter((c) => c.vencimento < hoje).length,
     }
@@ -126,7 +138,7 @@ export function Painel() {
 
           {mostrar('inicio') && (
             <>
-              <Resumo receitas={calc.totRec} despesas={calc.totDesp} qtdReceitas={calc.qtdRec}
+              <Resumo atual={calc.atual} previsto={calc.previsto} rotuloAtual={calc.previsao.rotuloAtual}
                 mediaDiaria={calc.media} aPagar7={calc.aPagar7} qtdPendentes={calc.qtdPend} />
               <Previsao d={calc.previsao} compacto={celular} />
               <section id="graficos" className="linha">
