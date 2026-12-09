@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { brl, diaMes } from '../lib/format'
 import {
-  acharParcela, chaveParcela, decodificar, diasEntre, lerExtrato, lerParcela, normalizarDescricao, provavelmenteIgnorar,
+  acharParcela, chaveParcela, decodificar, grupoParcela, diasEntre, lerExtrato, lerParcela, normalizarDescricao, provavelmenteIgnorar,
   somarMeses, sugerirCategoria, type InfoParcela, type MapaCsv, type ResultadoLeitura,
 } from '../lib/extrato'
 import { FORMAS, type Categoria, type ContaPlanejada, type FormaPagamento, type Tipo } from '../lib/types'
@@ -161,7 +161,7 @@ export function ImportarExtrato({ categorias, contas, f, fechar }: Props) {
   /** Parcelas futuras que serão criadas como lançamentos programados. */
   const futuras = useMemo(() => {
     if (!programar) return []
-    const out: { tipo: Tipo; descricao: string; valor: number; data: string; categoria_id: string | null; importado_id: string }[] = []
+    const out: { tipo: Tipo; descricao: string; valor: number; data: string; categoria_id: string | null; importado_id: string; grupo_parcela: string; parcela_num: number; parcela_total: number }[] = []
     for (const l of marcadas) {
       const p = l.parcela
       if (!p || p.atual >= p.total) continue
@@ -170,6 +170,7 @@ export function ImportarExtrato({ categorias, contas, f, fechar }: Props) {
         out.push({
           tipo: l.tipo, descricao: `${p.base} - Parcela ${n}/${p.total}`.slice(0, 120), valor: l.valor,
           data: somarMeses(dataEfetiva(l), n - p.atual), categoria_id: l.categoria_id || null, importado_id: chaveParcela(p, n, l.valor),
+          grupo_parcela: grupoParcela(p, l.valor), parcela_num: n, parcela_total: p.total,
         })
       }
     }
@@ -195,6 +196,7 @@ export function ImportarExtrato({ categorias, contas, f, fechar }: Props) {
         ...marcadas.map((l) => ({
           tipo: l.tipo, descricao: l.descricao.trim() || 'Sem descrição', valor: Math.round(l.valor * 100) / 100,
           data: dataEfetiva(l), categoria_id: l.categoria_id || null, forma_pagamento: forma, importado_id: l.chave,
+          ...(l.parcela ? { grupo_parcela: grupoParcela(l.parcela, l.valor), parcela_num: l.parcela.atual, parcela_total: l.parcela.total } : {}),
         })),
         ...futuras.map((x) => ({ ...x, valor: Math.round(x.valor * 100) / 100, forma_pagamento: forma })),
       ])

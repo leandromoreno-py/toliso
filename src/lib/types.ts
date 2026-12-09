@@ -19,6 +19,9 @@ export interface Lancamento {
   forma_pagamento: FormaPagamento | null
   conta_id: string | null
   importado_id?: string | null
+  grupo_parcela?: string | null
+  parcela_num?: number | null
+  parcela_total?: number | null
 }
 
 export interface ContaPlanejada {
@@ -33,6 +36,7 @@ export interface ContaPlanejada {
   categoria_id: string | null
   pago_em: string | null
   lancamento_id: string | null
+  grupo_parcela?: string | null
 }
 
 export type SituacaoConta = 'pago' | 'pendente' | 'atrasado'

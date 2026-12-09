@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useState } from 'react'
 import { supabase } from '../lib/supabase'
 import { fimMes, inicioMes, iso } from '../lib/format'
-import { normalizarDescricao } from '../lib/extrato'
+import { chaveParcela, normalizarDescricao, somarMeses } from '../lib/extrato'
 import type { Categoria, ContaPlanejada, FormaPagamento, Lancamento, Recorrencia, Tipo } from '../lib/types'
 
 export interface NovoLancamento {
@@ -14,6 +14,10 @@ export interface NovoLancamento {
 }
 
 export interface NovaConta {
+  /** parcelada: começa nesta parcela (compra já em andamento) */
+  parcela_inicial?: number
+  /** parcelada: 'contas' = uma conta por mês para marcar paga; 'cartao' = lançamentos programados automáticos */
+  modo_parcela?: 'contas' | 'cartao'
   tipo: Tipo
   nome: string
   valor: number
@@ -42,12 +46,12 @@ export function useFinancas(mes: Date) {
     const [cat, lan, con, ant] = await Promise.all([
       supabase.from('categorias').select('id, nome, tipo, cor').order('nome'),
       supabase.from('lancamentos')
-        .select('id, tipo, descricao, valor, data, categoria_id, forma_pagamento, conta_id, importado_id')
+        .select('id, tipo, descricao, valor, data, categoria_id, forma_pagamento, conta_id, importado_id, grupo_parcela, parcela_num, parcela_total')
         .gte('data', ini).lte('data', fim)
         .order('data', { ascending: false }).order('created_at', { ascending: false }),
       // contas do mês + contas antigas ainda não pagas (atrasadas)
       supabase.from('contas_planejadas')
-        .select('id, tipo, nome, valor, vencimento, recorrencia, parcela_atual, parcelas_total, categoria_id, pago_em, lancamento_id')
+        .select('id, tipo, nome, valor, vencimento, recorrencia, parcela_atual, parcelas_total, categoria_id, pago_em, lancamento_id, grupo_parcela')
         .lte('vencimento', fim)
         .or(`vencimento.gte.${ini},pago_em.is.null`)
         .order('vencimento'),
@@ -84,7 +88,7 @@ export function useFinancas(mes: Date) {
   }
 
   /** Grava as linhas do extrato. Linhas já importadas antes são ignoradas pelo banco. */
-  async function importarLancamentos(linhas: (NovoLancamento & { importado_id: string })[]): Promise<{ gravadas: number; erro?: string }> {
+  async function importarLancamentos(linhas: (NovoLancamento & { importado_id: string; grupo_parcela?: string | null; parcela_num?: number | null; parcela_total?: number | null })[]): Promise<{ gravadas: number; erro?: string }> {
     const { data: u } = await supabase.auth.getUser()
     if (!u.user) return { gravadas: 0, erro: 'Sua sessão expirou. Entre de novo.' }
     let gravadas = 0
@@ -112,11 +116,11 @@ export function useFinancas(mes: Date) {
   /** Lançamentos já cadastrados num período + chaves de parcelas: para reconhecer repetidos na importação. */
   async function dadosConferencia(ini: string, fim: string) {
     const [per, parc] = await Promise.all([
-      supabase.from('lancamentos').select('id, data, valor, tipo, descricao, importado_id').gte('data', ini).lte('data', fim).limit(5000),
+      supabase.from('lancamentos').select('id, data, valor, tipo, descricao, importado_id, grupo_parcela, parcela_num').gte('data', ini).lte('data', fim).limit(5000),
       supabase.from('lancamentos').select('importado_id').like('importado_id', 'parc:%').limit(10000),
     ])
     return {
-      existentes: (per.data ?? []).map((r) => ({ ...r, valor: Number(r.valor) })) as { id: string; data: string; valor: number; tipo: Tipo; descricao: string; importado_id: string | null }[],
+      existentes: (per.data ?? []).map((r) => ({ ...r, valor: Number(r.valor) })) as { id: string; data: string; valor: number; tipo: Tipo; descricao: string; importado_id: string | null; grupo_parcela: string | null; parcela_num: number | null }[],
       chavesParcelas: new Set((parc.data ?? []).map((r) => r.importado_id as string)),
     }
   }
@@ -144,13 +148,12 @@ export function useFinancas(mes: Date) {
   }
 
   /** Cria as parcelas futuras que faltam e dá a cada parcela existente a chave de parcela (para casar com as próximas faturas). */
-  async function programarParcelas(itens: { atualizarId?: string; chaveAtual?: string; novas: { tipo: Tipo; descricao: string; valor: number; data: string; categoria_id: string | null; forma_pagamento: FormaPagamento; importado_id: string }[] }[]) {
+  async function programarParcelas(itens: { atualizarId?: string; chaveAtual?: string; vinculo?: { grupo_parcela: string; parcela_num: number; parcela_total: number }; novas: { tipo: Tipo; descricao: string; valor: number; data: string; categoria_id: string | null; forma_pagamento: FormaPagamento; importado_id: string; grupo_parcela: string; parcela_num: number; parcela_total: number }[] }[]) {
     const { data: u } = await supabase.auth.getUser()
     if (!u.user) return { criadas: 0, erro: 'Sua sessão expirou. Entre de novo.' }
     for (const it of itens) {
-      if (it.atualizarId && it.chaveAtual) {
-        // se a chave já existir em outro lançamento, só mantém a antiga
-        await supabase.from('lancamentos').update({ importado_id: it.chaveAtual }).eq('id', it.atualizarId)
+      if (it.atualizarId && (it.chaveAtual || it.vinculo)) {
+        await supabase.from('lancamentos').update({ ...(it.chaveAtual ? { importado_id: it.chaveAtual } : {}), ...(it.vinculo ?? {}) }).eq('id', it.atualizarId)
       }
     }
     const novas = itens.flatMap((i) => i.novas).map((n) => ({ ...n, user_id: u.user!.id }))
@@ -179,11 +182,35 @@ export function useFinancas(mes: Date) {
     categorias, lancamentos, contas, carregando, erro, limparErro: () => setErro(null), recarregar: carregar,
     adicionarLancamento: (n: NovoLancamento) => executar(supabase.from('lancamentos').insert(n)),
     excluirLancamento: (id: string) => executar(supabase.from('lancamentos').delete().eq('id', id)),
-    adicionarConta: (n: NovaConta) => executar(supabase.from('contas_planejadas').insert({
-      ...n,
-      parcela_atual: n.recorrencia === 'parcelada' ? 1 : null,
-      parcelas_total: n.recorrencia === 'parcelada' ? n.parcelas_total : null,
-    })),
+    adicionarConta: async (n: NovaConta) => {
+      const { parcela_inicial, modo_parcela, ...conta } = n
+      if (conta.recorrencia !== 'parcelada' || !conta.parcelas_total) {
+        return executar(supabase.from('contas_planejadas').insert({ ...conta, parcela_atual: null, parcelas_total: null }))
+      }
+      // parcelada: cria todas as parcelas restantes de uma vez, uma por mês
+      const total = conta.parcelas_total
+      const k = Math.min(Math.max(1, parcela_inicial ?? 1), total)
+      const grupo = `conta:${crypto.randomUUID()}`
+      const meses = Array.from({ length: total - k + 1 }, (_, i) => k + i)
+      if (modo_parcela === 'cartao') {
+        const p = { base: conta.nome, atual: k, total }
+        return executar(supabase.from('lancamentos').insert(meses.map((num) => ({
+          tipo: conta.tipo, descricao: `${conta.nome} - Parcela ${num}/${total}`.slice(0, 120), valor: conta.valor,
+          data: somarMeses(conta.vencimento, num - k), categoria_id: conta.categoria_id, forma_pagamento: 'credito',
+          importado_id: chaveParcela(p, num, conta.valor), grupo_parcela: grupo, parcela_num: num, parcela_total: total,
+        }))))
+      }
+      return executar(supabase.from('contas_planejadas').insert(meses.map((num) => ({
+        ...conta, vencimento: somarMeses(conta.vencimento, num - k), parcela_atual: num, parcelas_total: total, grupo_parcela: grupo,
+      }))))
+    },
+    /** Muda nome e categoria de todas as parcelas da mesma compra. */
+    atualizarParcelas: async (grupo: string, base: string, categoria_id: string | null) => {
+      const { error } = await supabase.rpc('atualizar_parcelas', { p_grupo: grupo, p_base: base, p_categoria: categoria_id, p_mudar_categoria: true })
+      if (error) { setErro(traduzirErro(error.message)); return false }
+      await carregar()
+      return true
+    },
     excluirConta: (id: string) => executar(supabase.from('contas_planejadas').delete().eq('id', id)),
     pagarConta: (id: string) => executar(supabase.rpc('pagar_conta', { p_conta_id: id })),
     desfazerPagamento: (id: string) => executar(supabase.rpc('desfazer_pagamento', { p_conta_id: id })),

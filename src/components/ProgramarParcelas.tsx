@@ -1,6 +1,6 @@
 import { useState } from 'react'
 import { brl, diaMes } from '../lib/format'
-import { acharParcela, chaveParcela, lerParcela, normalizarDescricao, somarMeses, type InfoParcela } from '../lib/extrato'
+import { acharParcela, chaveParcela, grupoParcela, lerParcela, normalizarDescricao, somarMeses, type InfoParcela } from '../lib/extrato'
 import type { FormaPagamento, Lancamento, Tipo } from '../lib/types'
 import type { Financas } from '../hooks/useFinancas'
 import { Confirmar } from './Confirmar'
@@ -9,7 +9,8 @@ interface Plano {
   l: Lancamento
   p: InfoParcela
   chaveAtual?: string // nova chave para o lançamento existente (se ainda não tiver)
-  novas: { tipo: Tipo; descricao: string; valor: number; data: string; categoria_id: string | null; forma_pagamento: FormaPagamento; importado_id: string }[]
+  vinculo?: { grupo_parcela: string; parcela_num: number; parcela_total: number }
+  novas: { tipo: Tipo; descricao: string; valor: number; data: string; categoria_id: string | null; forma_pagamento: FormaPagamento; importado_id: string; grupo_parcela: string; parcela_num: number; parcela_total: number }[]
 }
 
 interface Props {
@@ -24,7 +25,13 @@ export function ProgramarParcelas({ lancamentos, f }: Props) {
   const [gravando, setGravando] = useState(false)
   const [msg, setMsg] = useState<{ ok: boolean; texto: string } | null>(null)
 
-  const parcelados = lancamentos.filter((l) => { const p = lerParcela(l.descricao); return p && p.atual < p.total })
+  /** número e total da parcela: do vínculo salvo ou, se não houver, do nome */
+  const infoDe = (l: Lancamento): InfoParcela | null => {
+    const p = lerParcela(l.descricao)
+    if (l.parcela_num && l.parcela_total) return { base: p?.base ?? l.descricao, atual: l.parcela_num, total: l.parcela_total }
+    return p
+  }
+  const parcelados = lancamentos.filter((l) => { const p = infoDe(l); return p && p.atual < p.total })
 
   async function analisar() {
     setAnalisando(true); setMsg(null)
@@ -33,9 +40,15 @@ export function ProgramarParcelas({ lancamentos, f }: Props) {
       const { existentes, chavesParcelas } = await f.dadosConferencia(datas[0], somarMeses(datas[datas.length - 1], 72))
       const out: Plano[] = []
       for (const l of parcelados) {
-        const p = lerParcela(l.descricao)!
-        // a parcela n já existe? (programada antes, importada de outra fatura ou lançada à mão)
-        const existe = (n: number) => acharParcela(chavesParcelas, p, n, l.valor) || existentes.some((e) => {
+        const p = infoDe(l)!
+        const grupo = l.grupo_parcela ?? grupoParcela(p, l.valor)
+        // chave das parcelas: segue a do lançamento (nome original do banco), mesmo que ele tenha sido renomeado
+        const prefixoChave = l.importado_id?.startsWith('parc:') ? l.importado_id.replace(/:\d+:\d+$/, '') : null
+        const chaveDe = (n: number) => (prefixoChave ? `${prefixoChave}:${n}:${Math.round(l.valor * 100)}` : chaveParcela(p, n, l.valor))
+        // a parcela n já existe? (mesma compra; programada antes, importada de outra fatura ou lançada à mão)
+        const existe = (n: number) => existentes.some((e) => e.id !== l.id && e.grupo_parcela === grupo && e.parcela_num === n) ||
+          (prefixoChave ? [...chavesParcelas].some((c) => c.startsWith(`${prefixoChave}:${n}:`)) : acharParcela(chavesParcelas, p, n, l.valor)) ||
+          existentes.some((e) => {
           const q = lerParcela(e.descricao)
           return e.id !== l.id && e.tipo === l.tipo && q && q.atual === n && q.total === p.total &&
             normalizarDescricao(q.base) === normalizarDescricao(p.base) && Math.abs(e.valor - l.valor) <= 1
@@ -46,15 +59,20 @@ export function ProgramarParcelas({ lancamentos, f }: Props) {
           novas.push({
             tipo: l.tipo, descricao: `${p.base} - Parcela ${n}/${p.total}`.slice(0, 120), valor: l.valor,
             data: somarMeses(l.data, n - p.atual), categoria_id: l.categoria_id, forma_pagamento: l.forma_pagamento ?? 'credito',
-            importado_id: chaveParcela(p, n, l.valor),
+            importado_id: chaveDe(n), grupo_parcela: grupo, parcela_num: n, parcela_total: p.total,
           })
         }
-        const minhaChave = chaveParcela(p, p.atual, l.valor)
+        const minhaChave = chaveDe(p.atual)
         const precisaChave = !l.conta_id && !l.importado_id?.startsWith('parc:') && !chavesParcelas.has(minhaChave)
-        if (novas.length || precisaChave) out.push({ l, p, novas, chaveAtual: precisaChave ? minhaChave : undefined })
+        const vinculo = l.grupo_parcela ? undefined : { grupo_parcela: grupo, parcela_num: p.atual, parcela_total: p.total }
+        if (novas.length || precisaChave || vinculo) out.push({ l, p, novas, vinculo, chaveAtual: precisaChave ? minhaChave : undefined })
       }
-      setPlanos(out)
-      if (!out.some((x) => x.novas.length)) { setMsg({ ok: true, texto: 'Todas as parcelas restantes já estão programadas.' }); setPlanos(null) }
+      if (!out.some((x) => x.novas.length)) {
+        // nada a criar; só grava o vínculo entre as parcelas (para edição em conjunto), se faltar
+        if (out.length) await f.programarParcelas(out.map((x) => ({ atualizarId: x.l.id, chaveAtual: x.chaveAtual, vinculo: x.vinculo, novas: [] })))
+        setMsg({ ok: true, texto: 'Todas as parcelas restantes já estão programadas.' })
+        setPlanos(null)
+      } else setPlanos(out)
     } catch {
       setMsg({ ok: false, texto: 'Não consegui consultar o banco. Tente de novo.' })
     } finally {
@@ -65,7 +83,7 @@ export function ProgramarParcelas({ lancamentos, f }: Props) {
   async function confirmar() {
     if (!planos) return
     setGravando(true)
-    const r = await f.programarParcelas(planos.map((x) => ({ atualizarId: x.chaveAtual ? x.l.id : undefined, chaveAtual: x.chaveAtual, novas: x.novas })))
+    const r = await f.programarParcelas(planos.map((x) => ({ atualizarId: x.chaveAtual || x.vinculo ? x.l.id : undefined, chaveAtual: x.chaveAtual, vinculo: x.vinculo, novas: x.novas })))
     setGravando(false)
     setPlanos(null)
     setMsg(r.erro ? { ok: false, texto: r.erro } : { ok: true, texto: `${r.criadas} parcelas programadas nos próximos meses.` })
@@ -92,7 +110,7 @@ export function ProgramarParcelas({ lancamentos, f }: Props) {
           <ul className="lista-plano">
             {planos.filter((x) => x.novas.length).map((x) => (
               <li key={x.l.id}>
-                <span className="forte">{x.p.base}</span>
+                <span className="forte">{lerParcela(x.l.descricao)?.base ?? x.p.base}</span>
                 <span className="nota">
                   {x.novas.length === 1 ? `parcela ${x.novas[0].descricao.match(/(\d+\/\d+)$/)?.[1]}` : `parcelas ${x.novas[0].descricao.match(/(\d+)\/\d+$/)?.[1]} a ${x.p.total}`}
                   {' · '}{brl(x.l.valor)}/mês · de {diaMes(x.novas[0].data)} a {diaMes(x.novas[x.novas.length - 1].data)}{x.novas[x.novas.length - 1].data.slice(0, 4) !== x.l.data.slice(0, 4) ? `/${x.novas[x.novas.length - 1].data.slice(2, 4)}` : ''}

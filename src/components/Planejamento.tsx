@@ -1,5 +1,6 @@
 import { useState, type FormEvent } from 'react'
 import { brl, diaMes, hojeIso, lerValor } from '../lib/format'
+import { somarMeses } from '../lib/extrato'
 import { RECORRENCIAS, type Categoria, type ContaPlanejada, type Lancamento, type Recorrencia, type SituacaoConta, type Tipo } from '../lib/types'
 import type { CriarCategoria, NovaConta } from '../hooks/useFinancas'
 import { IconeLixo } from './Icones'
@@ -108,10 +109,10 @@ export function Planejamento({ contas, categorias, compacto, pagar, desfazer, ex
       {programados.length > 0 && (
         <div className="programados">
           <button type="button" className="programados-topo" aria-expanded={verProgramados} onClick={() => setVerProgramados(!verProgramados)}>
-            <span className="forte">Parcelas e lançamentos programados ({programados.length})</span>
+            <span className="forte">Parcelas do mês e lançamentos programados ({programados.length})</span>
             <span className={totalProg >= 0 ? 'forte cor-receita' : 'forte'}>{totalProg >= 0 ? '+ ' : '− '}{brl(Math.abs(totalProg))}</span>
           </button>
-          <p className="nota">Já entram na previsão de saldo e viram “atuais” sozinhos quando a data chegar — não precisa marcar como pago.</p>
+          <p className="nota">Parcelas de compras e lançamentos com data futura. Entram na previsão de saldo e viram “atuais” sozinhos quando a data chega — não precisa marcar como pago.</p>
           {verProgramados && (
             <ul className="itens">
               {programados.map((l) => {
@@ -125,6 +126,7 @@ export function Planejamento({ contas, categorias, compacto, pagar, desfazer, ex
                         <span className="bolinha" aria-hidden="true" style={{ background: c?.cor ?? 'var(--suave)' }} />
                         {c?.nome ?? 'Sem categoria'} · {diaMes(l.data)}
                         {l.forma_pagamento === 'credito' && ' · cartão'}
+                        {l.data <= hojeIso() ? <span className="etiqueta etiqueta-pago mini">lançado</span> : <span className="etiqueta etiqueta-pendente mini">programado</span>}
                       </span>
                     </div>
                     <span className={r ? 'item-valor cor-receita' : 'item-valor'}>{r ? '+ ' : '− '}{brl(l.valor)}</span>
@@ -149,6 +151,9 @@ function FormConta({ categorias, adicionar, criarCategoria }: { categorias: Cate
   const [vencimento, setVencimento] = useState(hojeIso)
   const [recorrencia, setRecorrencia] = useState<Recorrencia>('mensal')
   const [parcelas, setParcelas] = useState('2')
+  const [inicial, setInicial] = useState('1')
+  const [modoParcela, setModoParcela] = useState<'contas' | 'cartao'>('cartao')
+  const [valorEh, setValorEh] = useState<'parcela' | 'total'>('parcela')
   const [categoria, setCategoria] = useState(desp.find((c) => c.nome === 'Contas')?.id ?? desp[0]?.id ?? '')
   const [erro, setErro] = useState<string | null>(null)
 
@@ -156,11 +161,17 @@ function FormConta({ categorias, adicionar, criarCategoria }: { categorias: Cate
     e.preventDefault()
     const v = lerValor(valor)
     const p = Number(parcelas)
+    const k = Number(inicial)
     if (!nome.trim()) return setErro('Informe o nome da conta.')
     if (!(v > 0)) return setErro('Informe um valor válido.')
     if (recorrencia === 'parcelada' && !(p >= 2)) return setErro('Parcelas: mínimo 2.')
+    if (recorrencia === 'parcelada' && !(k >= 1 && k <= p)) return setErro(`A parcela atual deve estar entre 1 e ${p || '…'}.`)
     setErro(null)
-    await adicionar({ tipo, nome: nome.trim(), valor: v, vencimento, recorrencia, parcelas_total: recorrencia === 'parcelada' ? p : null, categoria_id: categoria || null })
+    const valorParcela = recorrencia === 'parcelada' && valorEh === 'total' ? Math.round((v / p) * 100) / 100 : v
+    await adicionar({
+      tipo, nome: nome.trim(), valor: valorParcela, vencimento, recorrencia, parcelas_total: recorrencia === 'parcelada' ? p : null,
+      categoria_id: categoria || null, parcela_inicial: k, modo_parcela: modoParcela,
+    })
   }
 
   return (
@@ -181,12 +192,42 @@ function FormConta({ categorias, adicionar, criarCategoria }: { categorias: Cate
           </select>
         </label>
         {recorrencia === 'parcelada' && (
-          <label className="campo">Nº de parcelas<input type="number" min={2} max={120} value={parcelas} onChange={(e) => setParcelas(e.target.value)} /></label>
+          <>
+            <label className="campo">Nº de parcelas<input type="number" min={2} max={120} value={parcelas} onChange={(e) => setParcelas(e.target.value)} /></label>
+            <label className="campo">Parcela deste mês<input type="number" min={1} max={Number(parcelas) || 120} value={inicial} onChange={(e) => setInicial(e.target.value)} /></label>
+          </>
         )}
       </div>
+      {recorrencia === 'parcelada' && (
+        <div className="opcoes-importar">
+          <fieldset className="grupo-opcao">
+            <legend>O valor informado é</legend>
+            <label className="caixa"><input type="radio" name="valorEh" checked={valorEh === 'parcela'} onChange={() => setValorEh('parcela')} /> o valor de cada parcela</label>
+            <label className="caixa"><input type="radio" name="valorEh" checked={valorEh === 'total'} onChange={() => setValorEh('total')} /> o valor total da compra (divide pelas parcelas)</label>
+          </fieldset>
+          <fieldset className="grupo-opcao">
+            <legend>Como é cobrado?</legend>
+            <label className="caixa"><input type="radio" name="modoParcela" checked={modoParcela === 'cartao'} onChange={() => setModoParcela('cartao')} /> No cartão de crédito — entra sozinho todo mês (lançamento programado)</label>
+            <label className="caixa"><input type="radio" name="modoParcela" checked={modoParcela === 'contas'} onChange={() => setModoParcela('contas')} /> Boleto/carnê — uma conta por mês para “Marcar pago”</label>
+          </fieldset>
+          <ResumoParcelas valor={lerValor(valor)} total={Number(parcelas)} inicial={Number(inicial)} valorEh={valorEh} vencimento={vencimento} />
+        </div>
+      )}
       <SeletorCategoria tipo={tipo} categorias={categorias} valor={categoria} onChange={setCategoria} criar={criarCategoria} />
       {erro && <p className="aviso aviso-erro" role="alert">{erro}</p>}
-      <button className="botao botao-primario">Salvar conta</button>
+      <button className="botao botao-primario">{recorrencia === 'parcelada' ? 'Salvar parcelas' : 'Salvar conta'}</button>
     </form>
+  )
+}
+
+function ResumoParcelas({ valor, total, inicial, valorEh, vencimento }: { valor: number; total: number; inicial: number; valorEh: 'parcela' | 'total'; vencimento: string }) {
+  if (!(valor > 0) || !(total >= 2) || !(inicial >= 1 && inicial <= total)) return null
+  const vp = valorEh === 'total' ? valor / total : valor
+  const restantes = total - inicial + 1
+  const ultima = somarMeses(vencimento, restantes - 1)
+  return (
+    <p className="nota">
+      Serão criadas <b>{restantes} parcelas</b> de <b>{brl(vp)}</b> (parcela {inicial} a {total}), de {diaMes(vencimento)} até {diaMes(ultima)}/{ultima.slice(2, 4)} — total {brl(vp * restantes)}.
+    </p>
   )
 }

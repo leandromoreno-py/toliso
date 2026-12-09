@@ -9,7 +9,7 @@ Feito com React + Vite, Recharts e Supabase (login e banco de dados).
 
 1. **Banco de dados** — no painel do Supabase, abra **SQL Editor**, cole todo o conteúdo de
    [`supabase/schema.sql`](supabase/schema.sql) e clique em **Run**. (Ele já inclui as atualizações
-   `002` e `003`; esses arquivos separados servem só para bancos criados antes delas.)
+   `002`, `003` e `004`; esses arquivos separados servem só para bancos criados antes delas.)
 2. **Login** — em **Authentication → URL Configuration**, coloque em *Site URL*
    o endereço do site (ex.: `https://toliso-kappa.vercel.app/`) e adicione o mesmo em *Redirect URLs*
    (e `http://localhost:5173/` para testar no computador).

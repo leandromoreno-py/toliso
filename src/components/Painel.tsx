@@ -163,7 +163,7 @@ export function Painel() {
           {mostrar('contas') && (
             <Planejamento contas={f.contas} categorias={f.categorias} compacto={celular}
               pagar={f.pagarConta} desfazer={f.desfazerPagamento} excluir={f.excluirConta} adicionar={f.adicionarConta} criarCategoria={f.adicionarCategoria}
-              programados={f.lancamentos.filter((l) => l.data > hojeIso()).sort((a, b) => a.data.localeCompare(b.data))}
+              programados={f.lancamentos.filter((l) => l.data > hojeIso() || !!l.grupo_parcela).sort((a, b) => a.data.localeCompare(b.data))}
               excluirLancamento={f.excluirLancamento}
               extra={<ProgramarParcelas lancamentos={f.lancamentos} f={f} />} />
           )}

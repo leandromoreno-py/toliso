@@ -287,6 +287,11 @@ export function chaveParcela(p: InfoParcela, n: number, valorAbs: number) {
   return `parc:${sem(p.base)}:${p.total}:${n}:${Math.round(valorAbs * 100)}`
 }
 
+/** Identifica a compra parcelada (todas as parcelas compartilham). */
+export function grupoParcela(p: InfoParcela, valorAbs: number) {
+  return `parc:${sem(p.base)}:${p.total}:${Math.round(valorAbs)}`
+}
+
 /** Procura a parcela n entre chaves existentes, aceitando diferença de até R$ 1 (arredondamento das parcelas). */
 export function acharParcela(chaves: Iterable<string>, p: InfoParcela, n: number, valorAbs: number): string | null {
   const prefixo = `parc:${sem(p.base)}:${p.total}:${n}:`

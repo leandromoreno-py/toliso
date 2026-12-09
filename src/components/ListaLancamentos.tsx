@@ -1,5 +1,6 @@
 import { useState, type FormEvent } from 'react'
 import { brl, diaMes, hojeIso, lerValor, nomeMes } from '../lib/format'
+import { lerParcela } from '../lib/extrato'
 import type { Categoria, Lancamento } from '../lib/types'
 import type { Financas } from '../hooks/useFinancas'
 import { IconeLixo } from './Icones'
@@ -15,7 +16,7 @@ interface Props {
   itens: Lancamento[]
   categorias: Categoria[]
   mes: Date
-  f: Pick<Financas, 'excluirLancamento' | 'excluirLancamentos' | 'atualizarLancamento' | 'categorizarLancamentos'>
+  f: Pick<Financas, 'excluirLancamento' | 'excluirLancamentos' | 'atualizarLancamento' | 'categorizarLancamentos' | 'atualizarParcelas'>
   importar: () => void
 }
 
@@ -97,7 +98,16 @@ export function ListaLancamentos({ itens, categorias, mes, f, importar }: Props)
         {visiveis.map((l) => {
           const r = l.tipo === 'receita'
           if (editando === l.id) {
-            return <li key={l.id}><Edicao l={l} categorias={categorias} salvar={async (m) => { const ok = await f.atualizarLancamento(l.id, m); if (ok) setEditando(null) }} cancelar={() => setEditando(null)} /></li>
+            return (
+              <li key={l.id}>
+                <Edicao l={l} categorias={categorias} cancelar={() => setEditando(null)}
+                  salvar={async (m, todas) => {
+                    let ok = await f.atualizarLancamento(l.id, m)
+                    if (ok && todas && l.grupo_parcela) ok = await f.atualizarParcelas(l.grupo_parcela, lerParcela(m.descricao)?.base ?? m.descricao, m.categoria_id)
+                    if (ok) setEditando(null)
+                  }} />
+              </li>
+            )
           }
           return (
             <li key={l.id} className={selecionando && marcados.has(l.id) ? 'item marcado' : 'item'}>
@@ -141,8 +151,10 @@ export function ListaLancamentos({ itens, categorias, mes, f, importar }: Props)
 
 function Edicao({ l, categorias, salvar, cancelar }: {
   l: Lancamento; categorias: Categoria[]
-  salvar: (m: { descricao: string; categoria_id: string | null; valor: number; data: string }) => Promise<void>; cancelar: () => void
+  salvar: (m: { descricao: string; categoria_id: string | null; valor: number; data: string }, todasParcelas: boolean) => Promise<void>; cancelar: () => void
 }) {
+  const ehParcela = !!(l.grupo_parcela && l.parcela_total)
+  const [todas, setTodas] = useState(true)
   const [descricao, setDescricao] = useState(l.descricao)
   const [categoria, setCategoria] = useState(l.categoria_id ?? '')
   const [valor, setValor] = useState(l.valor.toFixed(2).replace('.', ','))
@@ -156,7 +168,7 @@ function Edicao({ l, categorias, salvar, cancelar }: {
     if (!descricao.trim()) return setErro('Informe o nome.')
     if (!(v > 0)) return setErro('Valor inválido.')
     setSalvando(true)
-    await salvar({ descricao: descricao.trim(), categoria_id: categoria || null, valor: v, data })
+    await salvar({ descricao: descricao.trim(), categoria_id: categoria || null, valor: v, data }, ehParcela && todas)
     setSalvando(false)
   }
 
@@ -175,6 +187,12 @@ function Edicao({ l, categorias, salvar, cancelar }: {
         <label className="campo">Valor (R$)<input value={valor} onChange={(e) => setValor(e.target.value)} inputMode="decimal" /></label>
         <label className="campo">Data<input type="date" value={data} onChange={(e) => setData(e.target.value)} required /></label>
       </div>
+      {ehParcela && (
+        <label className="caixa">
+          <input type="checkbox" checked={todas} onChange={(e) => setTodas(e.target.checked)} />
+          Aplicar nome e categoria a todas as {l.parcela_total} parcelas desta compra
+        </label>
+      )}
       {erro && <p className="aviso aviso-erro" role="alert">{erro}</p>}
       <div className="acoes">
         <button type="button" className="botao botao-secundario" onClick={cancelar}>Cancelar</button>
