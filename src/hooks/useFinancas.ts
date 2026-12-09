@@ -109,6 +109,18 @@ export function useFinancas(mes: Date) {
     return achadas
   }
 
+  /** Lançamentos já cadastrados num período + chaves de parcelas: para reconhecer repetidos na importação. */
+  async function dadosConferencia(ini: string, fim: string) {
+    const [per, parc] = await Promise.all([
+      supabase.from('lancamentos').select('id, data, valor, tipo, descricao, importado_id').gte('data', ini).lte('data', fim).limit(5000),
+      supabase.from('lancamentos').select('importado_id').like('importado_id', 'parc:%').limit(10000),
+    ])
+    return {
+      existentes: (per.data ?? []).map((r) => ({ ...r, valor: Number(r.valor) })) as { id: string; data: string; valor: number; tipo: Tipo; descricao: string; importado_id: string | null }[],
+      chavesParcelas: new Set((parc.data ?? []).map((r) => r.importado_id as string)),
+    }
+  }
+
   /** Últimas categorias usadas por descrição — para sugerir na importação. */
   async function historicoCategorias(): Promise<Map<string, string>> {
     const { data } = await supabase.from('lancamentos').select('tipo, descricao, categoria_id')
@@ -122,7 +134,7 @@ export function useFinancas(mes: Date) {
   }
 
   return {
-    saldoAnterior, importarLancamentos, chavesJaImportadas, historicoCategorias,
+    saldoAnterior, importarLancamentos, chavesJaImportadas, historicoCategorias, dadosConferencia, contasTodas: contas,
     adicionarCategoria,
     atualizarCategoria: (id: string, mudancas: Partial<Pick<Categoria, 'nome' | 'cor'>>) =>
       executar(supabase.from('categorias').update(mudancas).eq('id', id)),

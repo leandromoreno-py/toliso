@@ -164,7 +164,7 @@ export function Painel() {
           )}
         </main>
 
-        {importando && <ImportarExtrato categorias={f.categorias} f={f} fechar={() => setImportando(false)} />}
+        {importando && <ImportarExtrato categorias={f.categorias} contas={f.contas} f={f} fechar={() => setImportando(false)} />}
 
         {celular && (
           <nav aria-label="Seções" className="abas">

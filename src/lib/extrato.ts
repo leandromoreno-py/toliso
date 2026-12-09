@@ -240,6 +240,12 @@ export function sugerirCategoria(descricao: string, tipo: 'despesa' | 'receita',
   const d = sem(descricao)
   const doHistorico = historico.get(`${tipo}:${d}`)
   if (doHistorico && categorias.some((c) => c.id === doHistorico)) return doHistorico
+  // lojas online: não confundir "Mercado Livre" com mercado (alimentação)
+  if (/mercado ?livre|mercadolivre|mercadopago|shopee|amazon|magalu|magazine|aliexpress|shein|americanas|casas bahia/.test(d)) {
+    const c = categorias.find((x) => x.tipo === tipo && /^compras/.test(sem(x.nome)))
+      ?? categorias.find((x) => x.tipo === tipo && sem(x.nome) === 'outros')
+    return c?.id ?? null
+  }
   for (const [re, nome] of REGRAS) {
     if (re.test(d)) {
       const c = categorias.find((x) => x.tipo === tipo && sem(x.nome) === sem(nome))
@@ -256,3 +262,44 @@ export const normalizarDescricao = sem
 export function provavelmenteIgnorar(descricao: string): boolean {
   return /pagamento (recebido|de fatura|da fatura)|pgto fatura|pagto fatura|aplicacao|resgate|rdb|cdb|transf.* mesma titularidade|entre contas/.test(sem(descricao))
 }
+
+// ---------------------------------------------------------------------------
+// Parcelas ("Loja X - Parcela 3/4", "iFood - NuPay - 3/3", "Compra 02/10")
+
+export interface InfoParcela { base: string; atual: number; total: number }
+
+export function lerParcela(descricao: string): InfoParcela | null {
+  const m = descricao.match(/^(.*?)(?:\s*[-–]\s*|\s+)(?:parc(?:ela)?\.?\s*)?(\d{1,2})\s*(?:\/|de)\s*(\d{1,2})\s*\)?\s*$/i)
+  if (!m) return null
+  const atual = Number(m[2]), total = Number(m[3])
+  if (!(total >= 2 && atual >= 1 && atual <= total && total <= 72)) return null
+  const base = m[1].replace(/\s*[-–(]\s*$/, '').trim()
+  if (!base) return null
+  return { base, atual, total }
+}
+
+/** Mesma parcela, em qualquer fatura (o valor vai em centavos para conferência com tolerância). */
+export function chaveParcela(p: InfoParcela, n: number, valorAbs: number) {
+  return `parc:${sem(p.base)}:${p.total}:${n}:${Math.round(valorAbs * 100)}`
+}
+
+/** Procura a parcela n entre chaves existentes, aceitando diferença de até R$ 1 (arredondamento das parcelas). */
+export function acharParcela(chaves: Iterable<string>, p: InfoParcela, n: number, valorAbs: number): string | null {
+  const prefixo = `parc:${sem(p.base)}:${p.total}:${n}:`
+  const cent = Math.round(valorAbs * 100)
+  for (const c of chaves) {
+    if (typeof c === 'string' && c.startsWith(prefixo) && Math.abs(Number(c.slice(prefixo.length)) - cent) <= 100) return c
+  }
+  return null
+}
+
+/** Soma meses mantendo o dia (ou o último dia do mês, se não existir: 31/01 + 1 mês = 28/02). */
+export function somarMeses(dataIso: string, meses: number): string {
+  const [a, m, d] = dataIso.split('-').map(Number)
+  const alvo = new Date(a, m - 1 + meses, 1)
+  const ultimo = new Date(alvo.getFullYear(), alvo.getMonth() + 1, 0).getDate()
+  const dia = Math.min(d, ultimo)
+  return `${alvo.getFullYear()}-${String(alvo.getMonth() + 1).padStart(2, '0')}-${String(dia).padStart(2, '0')}`
+}
+
+export const diasEntre = (a: string, b: string) => Math.round((Date.parse(a) - Date.parse(b)) / 86400000)
