@@ -10,8 +10,8 @@ Feito com React + Vite, Recharts e Supabase (login e banco de dados).
 1. **Banco de dados** — no painel do Supabase, abra **SQL Editor**, cole todo o conteúdo de
    [`supabase/schema.sql`](supabase/schema.sql) e clique em **Run**.
 2. **Login** — em **Authentication → URL Configuration**, coloque em *Site URL*
-   `https://leandromoreno-py.github.io/toliso/` e adicione a mesma em *Redirect URLs*
-   (e `http://localhost:5173/toliso/` para testar no computador).
+   o endereço do site (ex.: `https://toliso-kappa.vercel.app/`) e adicione o mesmo em *Redirect URLs*
+   (e `http://localhost:5173/` para testar no computador).
 3. **GitHub Pages** — no repositório, vá em **Settings → Pages → Source** e escolha **GitHub Actions**.
    Cada `git push` na branch `main` publica o site automaticamente.
 
@@ -22,7 +22,7 @@ npm install
 npm run dev
 ```
 
-Abra o endereço que aparecer (ex.: `http://localhost:5173/toliso/`).
+Abra o endereço que aparecer (ex.: `http://localhost:5173/`).
 
 As variáveis ficam em `.env`. A chave usada é a **publicável** (`sb_publishable_…`), feita para
 ficar no navegador; quem protege os dados são as regras de acesso (RLS) do banco — cada usuário

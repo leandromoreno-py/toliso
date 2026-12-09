@@ -1,8 +1,9 @@
 import { defineConfig } from 'vite'
 import react from '@vitejs/plugin-react'
 
-// base = nome do repositório, para funcionar no GitHub Pages
+// Na Vercel (ou em casa) o site fica na raiz "/".
+// No GitHub Pages o workflow define VITE_BASE=/toliso/.
 export default defineConfig({
   plugins: [react()],
-  base: process.env.VITE_BASE ?? '/toliso/',
+  base: process.env.VITE_BASE ?? '/',
 })
