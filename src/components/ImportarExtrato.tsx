@@ -54,7 +54,8 @@ export function ImportarExtrato({ categorias, contas, f, fechar }: Props) {
   const [linhas, setLinhas] = useState<Linha[]>([])
   const [chavesParcelas, setChavesParcelas] = useState<Set<string>>(new Set())
   const [forma, setForma] = useState<FormaPagamento>('debito')
-  const [modoData, setModoData] = useState<'arquivo' | 'vencimento'>('vencimento')
+  const [modoData, setModoData] = useState<'mes' | 'arquivo' | 'vencimento'>('mes')
+  const [mesFatura, setMesFatura] = useState('') // AAAA-MM
   const [vencimento, setVencimento] = useState('')
   const [programar, setProgramar] = useState(true)
   const [lendo, setLendo] = useState(false)
@@ -72,7 +73,14 @@ export function ImportarExtrato({ categorias, contas, f, fechar }: Props) {
 
   const cartao = forma === 'credito'
   const usarVencimento = cartao && modoData === 'vencimento' && !!vencimento
-  const dataEfetiva = (l: Linha) => (usarVencimento ? vencimento : l.data)
+  const usarMes = cartao && modoData === 'mes' && !!mesFatura
+  /** Data em que o item será lançado. */
+  const dataEfetiva = (l: Linha) => {
+    if (usarVencimento) return vencimento
+    // mês da fatura: compras do mês mantêm a data; as de meses anteriores (ex.: parcelas com data de abertura) vão para o dia 1
+    if (usarMes && l.data.slice(0, 7) < mesFatura) return `${mesFatura}-01`
+    return l.data
+  }
 
   async function processar(t: string, mapa?: MapaCsv) {
     setLendo(true)
@@ -83,7 +91,7 @@ export function ImportarExtrato({ categorias, contas, f, fechar }: Props) {
       const ehCartao = !!r.csv?.mapa.positivoEhGasto
       if (!mapa) setForma(ehCartao ? 'credito' : 'debito')
       const datas = r.linhas.map((l) => l.data).sort()
-      if (!mapa) setVencimento(vencimentoPadrao(datas[datas.length - 1]))
+      if (!mapa) { setVencimento(vencimentoPadrao(datas[datas.length - 1])); setMesFatura(datas[datas.length - 1].slice(0, 7)) }
 
       const itens = r.linhas.map((l) => {
         const parcela = lerParcela(l.descricao)
@@ -124,7 +132,7 @@ export function ImportarExtrato({ categorias, contas, f, fechar }: Props) {
         return {
           chaveArquivo: l.chave, chave, data: l.data, descricao: l.descricao.slice(0, 120), valor, tipo, parcela,
           categoria_id: sugerirCategoria(parcela?.base ?? l.descricao, tipo, categorias, hist) ?? '',
-          situacao, detalhe, marcada: situacao === 'novo' && !provavelmenteIgnorar(l.descricao),
+          situacao, detalhe, marcada: situacao === 'novo' && !provavelmenteIgnorar(l.descricao, tipo),
         }
       }))
     } catch {
@@ -167,7 +175,7 @@ export function ImportarExtrato({ categorias, contas, f, fechar }: Props) {
     }
     return out
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [marcadas, programar, chavesParcelas, usarVencimento, vencimento])
+  }, [marcadas, programar, chavesParcelas, usarVencimento, vencimento, usarMes, mesFatura])
 
   const totais = useMemo(() => ({
     saidas: marcadas.filter((l) => l.tipo === 'despesa').reduce((a, l) => a + l.valor, 0),
@@ -266,6 +274,12 @@ export function ImportarExtrato({ categorias, contas, f, fechar }: Props) {
                   <fieldset className="grupo-opcao">
                     <legend>Em que data lançar os itens da fatura?</legend>
                     <label className="caixa">
+                      <input type="radio" name="modoData" checked={modoData === 'mes'} onChange={() => setModoData('mes')} />
+                      No mês da fatura:
+                      <input type="month" className="data-inline" value={mesFatura} aria-label="Mês da fatura"
+                        onChange={(e) => { setMesFatura(e.target.value); setModoData('mes') }} />
+                    </label>
+                    <label className="caixa">
                       <input type="radio" name="modoData" checked={modoData === 'vencimento'} onChange={() => setModoData('vencimento')} />
                       No vencimento da fatura:
                       <input type="date" className="data-inline" value={vencimento} aria-label="Data de vencimento da fatura"
@@ -275,7 +289,10 @@ export function ImportarExtrato({ categorias, contas, f, fechar }: Props) {
                       <input type="radio" name="modoData" checked={modoData === 'arquivo'} onChange={() => setModoData('arquivo')} />
                       Na data que veio no arquivo (data da compra)
                     </label>
-                    <p className="nota">No vencimento, todos os itens ficam no mês em que você paga a fatura. Pela data da compra, parcelas antigas podem cair no mês anterior.</p>
+                    <p className="nota">
+                      <b>Mês da fatura</b> (recomendado): cada compra mantém a data, e o que veio com data de meses anteriores (como as parcelas, que o Nubank data no dia de abertura) vai para o dia 1 do mês escolhido.
+                      <b> Vencimento</b>: tudo no dia em que você paga. <b>Data do arquivo</b>: exatamente como veio — parcelas podem cair no mês anterior.
+                    </p>
                   </fieldset>
                 )}
 
@@ -311,7 +328,7 @@ export function ImportarExtrato({ categorias, contas, f, fechar }: Props) {
                         onChange={(e) => mudar(i, { descricao: e.target.value })} disabled={bloqueada(l)} />
                       <span className="nota">
                         {diaMes(l.data)}
-                        {usarVencimento && !bloqueada(l) && <> → lança em {diaMes(vencimento)}</>}
+                        {!bloqueada(l) && dataEfetiva(l) !== l.data && <> → lança em {diaMes(dataEfetiva(l))}</>}
                         {l.parcela && <span className="etiqueta etiqueta-pendente mini">parcela {l.parcela.atual}/{l.parcela.total}</span>}
                         {l.situacao !== 'novo' && <span className={l.situacao === 'importado' ? 'etiqueta etiqueta-pago mini' : 'etiqueta etiqueta-atrasado mini'}>{l.situacao === 'importado' && l.parcela ? 'parcela já cadastrada' : ROTULO_SITUACAO[l.situacao]}</span>}
                         {l.detalhe && <span className="detalhe"> · {l.detalhe}</span>}
@@ -339,7 +356,7 @@ export function ImportarExtrato({ categorias, contas, f, fechar }: Props) {
                 {marcadas.length} selecionados · saídas {brl(totais.saidas)} · entradas {brl(totais.entradas)}
                 {futuras.length > 0 && ` · +${futuras.length} parcelas futuras`}
               </span>
-              <button className="botao botao-primario" disabled={!marcadas.length || gravando || (cartao && modoData === 'vencimento' && !vencimento)} onClick={importar}>
+              <button className="botao botao-primario" disabled={!marcadas.length || gravando || (cartao && modoData === 'vencimento' && !vencimento) || (cartao && modoData === 'mes' && !mesFatura)} onClick={importar}>
                 {gravando ? 'Importando…' : `Importar ${marcadas.length}`}
               </button>
             </div>

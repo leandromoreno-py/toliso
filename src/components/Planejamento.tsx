@@ -1,6 +1,6 @@
 import { useState, type FormEvent } from 'react'
 import { brl, diaMes, hojeIso, lerValor } from '../lib/format'
-import { RECORRENCIAS, type Categoria, type ContaPlanejada, type Recorrencia, type SituacaoConta, type Tipo } from '../lib/types'
+import { RECORRENCIAS, type Categoria, type ContaPlanejada, type Lancamento, type Recorrencia, type SituacaoConta, type Tipo } from '../lib/types'
 import type { CriarCategoria, NovaConta } from '../hooks/useFinancas'
 import { IconeLixo } from './Icones'
 import { SeletorCategoria } from './Categorias'
@@ -24,9 +24,15 @@ interface Props {
   excluir: (id: string) => void
   adicionar: (n: NovaConta) => Promise<boolean>
   criarCategoria: CriarCategoria
+  /** lançamentos com data futura (parcelas do cartão, compras programadas) */
+  programados: Lancamento[]
+  excluirLancamento: (id: string) => void
 }
 
-export function Planejamento({ contas, categorias, compacto, pagar, desfazer, excluir, adicionar, criarCategoria }: Props) {
+export function Planejamento({ contas, categorias, compacto, pagar, desfazer, excluir, adicionar, criarCategoria, programados, excluirLancamento }: Props) {
+  const [verProgramados, setVerProgramados] = useState(true)
+  const totalProg = programados.reduce((a, l) => a + (l.tipo === 'receita' ? l.valor : -l.valor), 0)
+  const nomeCat = (id: string | null) => categorias.find((c) => c.id === id)
   const [abrirForm, setAbrirForm] = useState(false)
 
   const Acao = ({ c }: { c: ContaPlanejada }) => c.pago_em
@@ -50,7 +56,7 @@ export function Planejamento({ contas, categorias, compacto, pagar, desfazer, ex
 
       {abrirForm && <FormConta categorias={categorias} criarCategoria={criarCategoria} adicionar={async (n) => { const ok = await adicionar(n); if (ok) setAbrirForm(false); return ok }} />}
 
-      {contas.length === 0 && <p className="vazio">Nenhuma conta planejada para este mês.</p>}
+      {contas.length === 0 && programados.length === 0 && <p className="vazio">Nenhuma conta planejada para este mês.</p>}
 
       {contas.length > 0 && !compacto && (
         <div className="tabela-rolagem">
@@ -92,6 +98,38 @@ export function Planejamento({ contas, categorias, compacto, pagar, desfazer, ex
               </div>
             )
           })}
+        </div>
+      )}
+      {programados.length > 0 && (
+        <div className="programados">
+          <button type="button" className="programados-topo" aria-expanded={verProgramados} onClick={() => setVerProgramados(!verProgramados)}>
+            <span className="forte">Parcelas e lançamentos programados ({programados.length})</span>
+            <span className={totalProg >= 0 ? 'forte cor-receita' : 'forte'}>{totalProg >= 0 ? '+ ' : '− '}{brl(Math.abs(totalProg))}</span>
+          </button>
+          <p className="nota">Já entram na previsão de saldo e viram “atuais” sozinhos quando a data chegar — não precisa marcar como pago.</p>
+          {verProgramados && (
+            <ul className="itens">
+              {programados.map((l) => {
+                const r = l.tipo === 'receita'
+                const c = nomeCat(l.categoria_id)
+                return (
+                  <li key={l.id} className="item">
+                    <div className="item-texto">
+                      <span className="item-nome">{l.descricao}</span>
+                      <span className="nota com-bolinha">
+                        <span className="bolinha" aria-hidden="true" style={{ background: c?.cor ?? 'var(--suave)' }} />
+                        {c?.nome ?? 'Sem categoria'} · {diaMes(l.data)}
+                        {l.forma_pagamento === 'credito' && ' · cartão'}
+                      </span>
+                    </div>
+                    <span className={r ? 'item-valor cor-receita' : 'item-valor'}>{r ? '+ ' : '− '}{brl(l.valor)}</span>
+                    <button className="icone-botao pequeno discreto" aria-label={`Excluir ${l.descricao}`}
+                      onClick={() => { if (confirm(`Excluir “${l.descricao}”?`)) excluirLancamento(l.id) }}><IconeLixo /></button>
+                  </li>
+                )
+              })}
+            </ul>
+          )}
         </div>
       )}
     </section>

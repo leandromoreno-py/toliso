@@ -259,8 +259,12 @@ export function sugerirCategoria(descricao: string, tipo: 'despesa' | 'receita',
 export const normalizarDescricao = sem
 
 /** Linhas que normalmente não são gasto nem receita de verdade (pagamento da própria fatura, aplicação/resgate). */
-export function provavelmenteIgnorar(descricao: string): boolean {
-  return /pagamento (recebido|de fatura|da fatura)|pgto fatura|pagto fatura|aplicacao|resgate|rdb|cdb|transf.* mesma titularidade|entre contas/.test(sem(descricao))
+export function provavelmenteIgnorar(descricao: string, tipo?: 'despesa' | 'receita'): boolean {
+  const d = sem(descricao)
+  if (/pagamento (recebido|de fatura|da fatura)|pgto fatura|pagto fatura|aplicacao|resgate|rdb|cdb|transf.* mesma titularidade|entre contas/.test(d)) return true
+  // crédito que o cartão lança quando você parcela a fatura / estornos internos: não é receita de verdade
+  if (tipo === 'receita' && /parcelamento|estorno|ajuste|credito de (parcelamento|fatura)|iof/.test(d)) return true
+  return false
 }
 
 // ---------------------------------------------------------------------------

@@ -265,3 +265,8 @@ a { color: var(--link); }
 .detalhe { color: var(--suave); }
 .caixa .nota { font-weight: 400; }
 .caixa input.data-inline { width: auto; height: auto; min-height: 36px; accent-color: auto; }
+.programados { border-top: 1px solid var(--borda); padding-top: 14px; display: flex; flex-direction: column; gap: 6px; }
+.programados-topo { display: flex; justify-content: space-between; gap: 12px; align-items: center; background: none; border: 0; padding: 4px 0; text-align: left; font-size: 15px; color: var(--tinta); }
+.programados-topo::before { content: '▸'; color: var(--suave); margin-right: 4px; transition: transform .15s; }
+.programados-topo[aria-expanded='true']::before { transform: rotate(90deg); }
+.programados-topo .forte:first-child { flex: 1; }
